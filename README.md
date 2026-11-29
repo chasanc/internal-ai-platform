@@ -8,6 +8,17 @@ A small reference implementation of an internal AI platform: how to choose a mod
 
 **Headline result:** on 50 synthetic support tickets, the cheapest model (Claude Haiku) matched the larger models on category at about 5% of Sonnet's cost per ticket. The numbers, intervals and caveats are below and in ADR 0001.
 
+## What you get
+
+- **Model and prompt changes are tested, not guessed.** A CI gate blocks a change that is significantly worse than the baseline (paired exact test, not an eyeball comparison), and the results carry confidence intervals. Proven on 50 synthetic tickets; see Results below for how small that is.
+- **Sensitive data is masked before it leaves.** Ticket text is masked in the service and again inside the gateway on every request. The masker is regex only, and Honest limits says what it misses.
+- **One governed list of AI tools.** Each tool is a YAML file in the registry; its risk tier is derived from the data it touches and whether a human reviews it, and CI enforces the rule. Each tool gets its own gateway key, alias and budget.
+- **It fails safe.** A kill switch, a shadow mode that drafts but posts nothing, and a single fallback path that writes nothing and leaves the ticket in the normal queue. A retried ticket never gets a second note, including behind a load balancer (Postgres claim store, tested in a local two-instance stack).
+- **It fits the helpdesk you have.** A webhook in, or a poller for a helpdesk without one, and a private note out. Both adapters are tested against fakes only, never a live helpdesk.
+- **Cheap by default.** The smallest model that passes the gate is the baseline; on the synthetic set that is about 5% of Sonnet's cost per ticket.
+
+Everything here runs on synthetic data with a mock model unless you opt in to real calls.
+
 ## What is here
 
 - **`evals/`**: field-level evaluation with confidence intervals, a paired regression test and a CI gate. See ADR 0001 for a four-model comparison and ADR 0004 for why not an LLM judge.
