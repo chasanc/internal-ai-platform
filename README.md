@@ -27,7 +27,7 @@ Everything here runs on synthetic data with a mock model unless you opt in to re
 - **`registry/`**: tool registry in YAML. Tier is derived from data class and human review; CI enforces it.
 - **`tools/`**: six small tools (engineering, two for marketing, finance, people, supply), each with a prompt, a contract and a golden set. `competitor-digest` summarises crawled public page text; the crawl and the delivery stay outside this repo.
 - **`examples/`** and [`docs/using-the-gateway.md`](docs/using-the-gateway.md): a client in Python, TypeScript, Go and C# and example calls for each department, with the rules every caller follows.
-- **`docs/`**: architecture and decision records, and [`docs/load-balancing.md`](docs/load-balancing.md) for running several instances (`make up-ha smoke-ha`).
+- **`docs/`**: architecture and decision records, and [`docs/load-balancing.md`](docs/load-balancing.md) for running several instances (`make up-ha smoke-ha`), and [`docs/deploying.md`](docs/deploying.md) for what AWS or GCP would need (untested there).
 
 ```mermaid
 flowchart LR
