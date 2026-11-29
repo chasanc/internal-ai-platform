@@ -9,6 +9,7 @@ For a real platform, change PullHelpdesk only; poll_once and run stay as they ar
 shortcut: one poller instance (a second one would only waste calls, the claim store stops duplicate notes), the
 cursor is a plain file, no backoff after errors; upgrade when you run more than one instance.
 """
+
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,8 +42,12 @@ class PullHelpdesk:
         self.client = client or httpx.Client()
 
     def list_since(self, since: str, limit: int = PAGE) -> list[Ticket]:
-        r = self.client.get(f"{self.base_url}/tickets", params={"updated_since": since, "limit": limit},
-                            headers=self.headers, timeout=self.timeout_s)
+        r = self.client.get(
+            f"{self.base_url}/tickets",
+            params={"updated_since": since, "limit": limit},
+            headers=self.headers,
+            timeout=self.timeout_s,
+        )
         r.raise_for_status()
         out = []
         for t in r.json()["tickets"]:
@@ -53,8 +58,12 @@ class PullHelpdesk:
         return out
 
     def post_private_note(self, ticket_id: str, body: str) -> None:
-        r = self.client.post(f"{self.base_url}/tickets/{quote(ticket_id, safe='')}/notes",
-                             json={"body": body, "internal": True}, headers=self.headers, timeout=self.timeout_s)
+        r = self.client.post(
+            f"{self.base_url}/tickets/{quote(ticket_id, safe='')}/notes",
+            json={"body": body, "internal": True},
+            headers=self.headers,
+            timeout=self.timeout_s,
+        )
         r.raise_for_status()
 
 
@@ -75,8 +84,13 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-async def run(src: PullHelpdesk, d: Deps, interval_s: float = 30.0, cursor_file: str | None = None,
-              refresh: Callable[[], None] = lambda: None) -> None:
+async def run(
+    src: PullHelpdesk,
+    d: Deps,
+    interval_s: float = 30.0,
+    cursor_file: str | None = None,
+    refresh: Callable[[], None] = lambda: None,
+) -> None:
     """Poll for ever. A first start begins at 'now' (no backfill of old tickets); with a cursor file a restart resumes."""
     path = Path(cursor_file) if cursor_file else None
     cursor = path.read_text().strip() if path and path.exists() else _now()
@@ -88,6 +102,6 @@ async def run(src: PullHelpdesk, d: Deps, interval_s: float = 30.0, cursor_file:
                 cursor = new
                 if path:
                     path.write_text(cursor)
-        except Exception as e:  # noqa: BLE001  the cursor stays put, so the next round retries from the same place
+        except Exception as e:  # the cursor stays put, so the next round retries from the same place
             log("poll_error", reason=type(e).__name__)
         await asyncio.sleep(interval_s)

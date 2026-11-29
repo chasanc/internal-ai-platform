@@ -1,0 +1,19 @@
+line-length = 120
+target-version = "py311"
+
+[format]
+# CI demands a fresh real eval (evals/results/candidate.json) for any edit to these two files, so they stay as they
+# were. Drop this exclude and the FURB167 ignore below when the next real eval run touches them anyway.
+exclude = ["evals/models.py", "evals/schema.py"]
+
+[lint]
+select = ["B", "BLE", "C4", "F", "FURB", "I", "ISC", "RUF", "SIM", "UP"]
+# Fallback paths catch everything on purpose: a model, helpdesk or lookup failure must cost speed, not correctness.
+ignore = ["BLE001", "B017", "B905", "RUF001"]  # B905: the zipped lists are equal by construction. RUF001: CJK test data
+
+[lint.per-file-ignores]
+"evals/schema.py" = ["FURB167"]  # re.I would become re.IGNORECASE; see the format exclude above
+
+[lint.isort]
+# Tests import these as top-level modules (pytest rootdir / sys.path), so they sort with the project, not third-party.
+known-first-party = ["app", "runner", "evals", "gateway", "registry", "sync_handle"]

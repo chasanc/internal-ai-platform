@@ -1,4 +1,5 @@
 """Field-level scoring. No prose similarity: each field is compared to its label."""
+
 import re
 
 from evals.schema import CATEGORIES, parse_triage
@@ -13,9 +14,11 @@ def account_leaks(tickets: list[dict], preds: list) -> dict | None:
     rows = [(t, p) for t, p in zip(tickets, preds) if t.get("account")]
     if not rows:
         return None
+
     def leaked(t, p):
         values = [w for w in re.split(r"[\s;=]+", t["account"]) if any(c.isdigit() for c in w)]
         return bool(p) and any(v in p.draft_reply for v in values)
+
     return {"k": sum(leaked(t, p) for t, p in rows), "n": len(rows)}
 
 
@@ -43,8 +46,7 @@ def score(tickets: list[dict], results: list) -> dict:
         pr = tp / (tp + fp) if tp + fp else 0.0
         rc = tp / (tp + fn) if tp + fn else 0.0
         f1 = 2 * pr * rc / (pr + rc) if pr + rc else 0.0
-        per_class[c] = {"precision": round(pr, 3), "recall": round(rc, 3), "f1": round(f1, 3),
-                        "support": tp + fn}
+        per_class[c] = {"precision": round(pr, 3), "recall": round(rc, 3), "f1": round(f1, 3), "support": tp + fn}
     leaks = account_leaks(tickets, preds)
     present = [v["f1"] for v in per_class.values() if v["support"]]  # classes absent from gold don't count
     lat = [r.latency_s for r in results]

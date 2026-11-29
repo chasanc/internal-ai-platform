@@ -1,13 +1,12 @@
 import json
 import re
-from pathlib import Path
 
 import pytest
 
 from evals import tools
 
 NAMES = sorted(p.name for p in tools.TOOLS.iterdir() if p.is_dir())
-BANNED = re.compile(r"refurbed|helix|reos|thanos|zendesk|similarweb|zapier", re.I)
+BANNED = re.compile(r"refurbed|helix|reos|thanos|zendesk|similarweb|zapier", re.IGNORECASE)
 
 
 def oracle(name):
@@ -16,15 +15,21 @@ def oracle(name):
     by_text = {f"<input>{g['text']}</input>": g for g in golden}
 
     def complete(system, user):
-        body = dict(by_text[user]["expected"]) | {k: "ok" for k in contract["text"]}
+        body = dict(by_text[user]["expected"]) | dict.fromkeys(contract["text"], "ok")
         return json.dumps(body)
 
     return complete
 
 
 def test_all_tools_present():
-    assert NAMES == ["competitor-digest", "finance-anomaly", "hr-jd-drafts", "marketing-campaign-brief",
-                     "pr-risk-summary", "supplier-delay-triage"]
+    assert NAMES == [
+        "competitor-digest",
+        "finance-anomaly",
+        "hr-jd-drafts",
+        "marketing-campaign-brief",
+        "pr-risk-summary",
+        "supplier-delay-triage",
+    ]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -44,9 +49,17 @@ def test_oracle_scores_perfect(name):
     assert r["valid"] == 1.0 and all(f["acc"] == 1.0 for f in r["fields"].values())
 
 
-@pytest.mark.parametrize("raw", ["not json", "[]", '{"x": 1}', json.dumps({"cause": "rain", "severity": "low", "reply": "a"}),
-                                 json.dumps({"cause": "weather", "severity": "low", "reply": "a", "extra": 1}),
-                                 json.dumps({"cause": "weather", "severity": "low", "reply": ""})])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "not json",
+        "[]",
+        '{"x": 1}',
+        json.dumps({"cause": "rain", "severity": "low", "reply": "a"}),
+        json.dumps({"cause": "weather", "severity": "low", "reply": "a", "extra": 1}),
+        json.dumps({"cause": "weather", "severity": "low", "reply": ""}),
+    ],
+)
 def test_invalid_output_counts_as_wrong(raw):
     r = tools.run("supplier-delay-triage", lambda s, u: raw)
     assert r["valid"] == 0.0 and all(f["acc"] == 0.0 for f in r["fields"].values())

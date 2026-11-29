@@ -7,8 +7,8 @@ import httpx
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from app.gateway import Gateway  # noqa: E402
-from app.main import create_app  # noqa: E402
+from app.gateway import Gateway
+from app.main import create_app
 
 
 def test_healthz():

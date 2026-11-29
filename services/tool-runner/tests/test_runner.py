@@ -1,4 +1,5 @@
 """Stub gateway only: no model is called."""
+
 import json
 
 import httpx
@@ -45,10 +46,19 @@ def test_per_tool_key_falls_back_to_the_shared_key(monkeypatch):
     assert seen[0][0] == "Bearer shared"
 
 
-@pytest.mark.parametrize("reply", ["not json", {"change": "sale", "notable": True, "digest": "x"},
-                                   {"change": "none", "notable": False}, {**GOOD, "extra": 1}])
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "not json",
+        {"change": "sale", "notable": True, "digest": "x"},
+        {"change": "none", "notable": False},
+        {**GOOD, "extra": 1},
+    ],
+)
 def test_broken_contract_is_422(monkeypatch, reply):
-    assert make(monkeypatch, reply=reply).post("/run/competitor-digest", headers=H, json={"text": "x"}).status_code == 422
+    assert (
+        make(monkeypatch, reply=reply).post("/run/competitor-digest", headers=H, json={"text": "x"}).status_code == 422
+    )
 
 
 def test_gateway_failure_is_502_and_text_is_never_logged(monkeypatch, capsys):
@@ -58,8 +68,15 @@ def test_gateway_failure_is_502_and_text_is_never_logged(monkeypatch, capsys):
     assert '"outcome": "failed"' in out and "duration_ms" in out and "secret page words" not in out
 
 
-@pytest.mark.parametrize("headers,tool,code", [({}, "competitor-digest", 401), ({"X-Run-Secret": "no"}, "competitor-digest", 401),
-                                               (H, "finance-anomaly", 404), (H, "nope", 404)])
+@pytest.mark.parametrize(
+    "headers,tool,code",
+    [
+        ({}, "competitor-digest", 401),
+        ({"X-Run-Secret": "no"}, "competitor-digest", 401),
+        (H, "finance-anomaly", 404),
+        (H, "nope", 404),
+    ],
+)
 def test_auth_and_unknown_tool(monkeypatch, headers, tool, code):
     assert make(monkeypatch).post(f"/run/{tool}", headers=headers, json={"text": "x"}).status_code == code
 

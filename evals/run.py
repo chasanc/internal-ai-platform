@@ -1,8 +1,9 @@
 """Run one model over the golden set and write a result file.
 
-  uv run python -m evals.run fake:0.9 --out evals/results/fake.json
-  uv run python -m evals.run anthropic/<model> --max-spend 0.50 --out evals/results/a.json
+uv run python -m evals.run fake:0.9 --out evals/results/fake.json
+uv run python -m evals.run anthropic/<model> --max-spend 0.50 --out evals/results/a.json
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -43,9 +44,11 @@ def main() -> None:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1))
     m = res["metrics"]
-    print(f"{a.model}: category {m['category_accuracy']['value']:.2f} "
-          f"schema {m['schema_compliance']['value']:.2f} p95 {m['latency_p95_s']}s "
-          f"${m['cost_per_ticket_usd']}/ticket")
+    print(
+        f"{a.model}: category {m['category_accuracy']['value']:.2f} "
+        f"schema {m['schema_compliance']['value']:.2f} p95 {m['latency_p95_s']}s "
+        f"${m['cost_per_ticket_usd']}/ticket"
+    )
 
 
 if __name__ == "__main__":

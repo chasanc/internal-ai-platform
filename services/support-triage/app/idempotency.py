@@ -8,6 +8,7 @@ non-posted outcome so a retry can run. Two implementations, both stdlib only:
 shortcut: the in-memory and SQLite claims never expire, so a worker killed between claim and release leaves that
 ticket blocked until its row is deleted; behind a load balancer use the Postgres store.
 """
+
 import sqlite3
 import threading
 from typing import Protocol
@@ -46,7 +47,8 @@ class PostgresIdempotencyStore:
     def __init__(self, dsn: str = "", connect=None, ttl_s: int = 600):
         if connect is None:
             import psycopg  # optional dependency: pip install "psycopg[binary]"
-            connect = lambda: psycopg.connect(dsn, connect_timeout=5)  # noqa: E731
+
+            connect = lambda: psycopg.connect(dsn, connect_timeout=5)
         self.connect, self.ttl_s = connect, ttl_s
         with self._tx() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(7301)")  # instances starting together must not race the CREATE
@@ -63,13 +65,16 @@ class PostgresIdempotencyStore:
                     yield conn.cursor()
             finally:
                 conn.close()
+
         return tx()
 
     def claim(self, key: str) -> bool:
         with self._tx() as cur:  # inserts, or takes over a stale claim; a live claim matches neither, so 0 rows
-            cur.execute("INSERT INTO claims (key, claimed_at) VALUES (%s, now()) ON CONFLICT (key) DO UPDATE "
-                        "SET claimed_at = now() WHERE claims.claimed_at < now() - make_interval(secs => %s)",
-                        (key, self.ttl_s))
+            cur.execute(
+                "INSERT INTO claims (key, claimed_at) VALUES (%s, now()) ON CONFLICT (key) DO UPDATE "
+                "SET claimed_at = now() WHERE claims.claimed_at < now() - make_interval(secs => %s)",
+                (key, self.ttl_s),
+            )
             return cur.rowcount == 1
 
     def release(self, key: str) -> None:

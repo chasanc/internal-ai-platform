@@ -1,7 +1,9 @@
 """The handler is async: slow model calls overlap, and shared-store claims work across instances."""
+
 import asyncio
 import json
 import time
+from typing import ClassVar
 
 from app.handler import Deps, handle
 from app.helpdesk import InMemoryHelpdesk
@@ -12,7 +14,8 @@ GOOD = json.dumps({"category": "billing", "priority": "high", "needs_human": Tru
 
 class FakeConn:
     """Stands in for psycopg: just enough of the claims table to check the wiring, commit and close."""
-    rows: dict[str, float] = {}
+
+    rows: ClassVar[dict[str, float]] = {}  # shared on purpose: every connection sees the same table
     now = 1000.0
     closed = 0
 

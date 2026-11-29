@@ -1,8 +1,10 @@
 """Pull helpdesk and poller against a fake ticket server. No network, no real model."""
+
 import asyncio
 import json
 
 import httpx
+
 from app.handler import Deps
 from app.idempotency import InMemoryIdempotencyStore
 from app.pull import MAX_TEXT, PAGE, PullHelpdesk, poll_once, run
@@ -29,7 +31,9 @@ class FakeServer:
         return httpx.Response(201)
 
     def helpdesk(self) -> PullHelpdesk:
-        return PullHelpdesk("http://tickets.test/", "tok", client=httpx.Client(transport=httpx.MockTransport(self.handler)))
+        return PullHelpdesk(
+            "http://tickets.test/", "tok", client=httpx.Client(transport=httpx.MockTransport(self.handler))
+        )
 
 
 def ticket(i, at, text="my invoice is wrong"):
@@ -41,6 +45,7 @@ def deps(src, seen=None):
         if seen is not None:
             seen.append(user)
         return GOOD
+
     return Deps(complete=complete, helpdesk=src, idempotency=InMemoryIdempotencyStore())
 
 
@@ -75,6 +80,7 @@ def test_a_failing_list_raises_and_run_keeps_the_cursor(tmp_path):
         s.fail = False  # server recovers: the same ticket is picked up
         await asyncio.sleep(0.1)
         t.cancel()
+
     asyncio.run(go())
     assert len(s.notes) == 1 and cf.read_text() == "2026-11-29T10:00:00Z"
 
@@ -112,8 +118,9 @@ def test_a_full_page_with_one_timestamp_does_not_loop_for_ever():
 def test_the_app_starts_the_poller_only_when_poll_url_is_set(monkeypatch):
     import time
 
-    from app import main
     from fastapi.testclient import TestClient
+
+    from app import main
 
     monkeypatch.setenv("ALLOW_INSECURE_LOCAL", "1")
     monkeypatch.setenv("POLL_INTERVAL_S", "0.01")

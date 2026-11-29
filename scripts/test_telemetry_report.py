@@ -1,12 +1,20 @@
 """Fake log lines only: the report is checked against hand-counted numbers."""
+
 import json
 
 from scripts.telemetry_report import build, cost, load, main
 
 
 def tri(outcome, ms=100, v="v3", reason=None, account="off", ts=1000):
-    e = {"ts": ts, "event": "triage", "ticket_id": "t", "prompt_version": v, "outcome": outcome,
-         "duration_ms": ms, "account": account}
+    e = {
+        "ts": ts,
+        "event": "triage",
+        "ticket_id": "t",
+        "prompt_version": v,
+        "outcome": outcome,
+        "duration_ms": ms,
+        "account": account,
+    }
     return {**e, "reason": reason} if reason else e
 
 
@@ -15,8 +23,14 @@ def act(action, v="v3", ts=1000):
 
 
 def test_load_keeps_json_events_only_and_applies_the_window():
-    lines = ["INFO: uvicorn started", "", "{broken", json.dumps({"no": "event"}), json.dumps(tri("posted", ts=10)),
-             json.dumps(tri("posted", ts=990))]
+    lines = [
+        "INFO: uvicorn started",
+        "",
+        "{broken",
+        json.dumps({"no": "event"}),
+        json.dumps(tri("posted", ts=10)),
+        json.dumps(tri("posted", ts=990)),
+    ]
     assert len(load(lines, now=1000, since_s=None)) == 2
     assert [e["ts"] for e in load(lines, now=1000, since_s=60)] == [990]
 
@@ -29,8 +43,12 @@ def test_quality_rates_and_coverage_per_version():
 
 
 def test_fallback_rate_reasons_latency_and_account_lookup():
-    events = ([tri("posted", ms=100, account="found")] * 16 + [tri("shadow", ms=200)] * 2
-              + [tri("fallback", ms=900, reason="TimeoutError")] * 2 + [tri("duplicate", ms=1), tri("killed", ms=1)])
+    events = (
+        [tri("posted", ms=100, account="found")] * 16
+        + [tri("shadow", ms=200)] * 2
+        + [tri("fallback", ms=900, reason="TimeoutError")] * 2
+        + [tri("duplicate", ms=1), tri("killed", ms=1)]
+    )
     o = build(events)["outage"]
     assert o["fallback_rate"] == 0.1 and o["fallback_reasons"] == {"TimeoutError": 2}
     assert o["latency_ms"] == {"p50": 100, "p95": 900}  # duplicates and killed are not model calls
@@ -49,13 +67,17 @@ def test_empty_log_is_fine():
 
 
 def test_cost_per_tool_with_fallback_alias_separate():
-    rows = [{"key_alias": "support", "model_group": "triage-default", "spend": 0.25},
-            {"key_alias": "support", "model_group": "triage-fallback", "spend": 0.5},
-            {"key_alias": "marketing", "model_group": "drafts-default", "spend": 1.0},
-            {"model_group": "mock", "spend": 0.0}]
-    assert cost(rows) == {"marketing": {"total": 1.0, "on_fallback_alias": 0.0},
-                          "support": {"total": 0.75, "on_fallback_alias": 0.5},
-                          "unknown": {"total": 0.0, "on_fallback_alias": 0.0}}
+    rows = [
+        {"key_alias": "support", "model_group": "triage-default", "spend": 0.25},
+        {"key_alias": "support", "model_group": "triage-fallback", "spend": 0.5},
+        {"key_alias": "marketing", "model_group": "drafts-default", "spend": 1.0},
+        {"model_group": "mock", "spend": 0.0},
+    ]
+    assert cost(rows) == {
+        "marketing": {"total": 1.0, "on_fallback_alias": 0.0},
+        "support": {"total": 0.75, "on_fallback_alias": 0.5},
+        "unknown": {"total": 0.0, "on_fallback_alias": 0.0},
+    }
 
 
 def test_cli_exit_code_signals_an_alert(tmp_path, monkeypatch, capsys):

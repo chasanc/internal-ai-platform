@@ -4,6 +4,7 @@ Mask the text, call the tool's gateway alias with the tool's own key, check the 
 200 = validated JSON. 422 = the model answered but broke the contract. 502 = the call failed. The caller branches on the
 status (skip, or tell a person); this service never retries and never writes anywhere.
 """
+
 import hmac
 import json
 import os
@@ -20,7 +21,7 @@ from evals.tools import load, parse
 from gateway.pii import mask
 
 ROOT = Path(__file__).parent.parent.parent.parent
-TAGS = re.compile(r"</?\s*input\b[^>]*>", re.I)  # the page text must not be able to close the data wrapper
+TAGS = re.compile(r"</?\s*input\b[^>]*>", re.IGNORECASE)  # the page text must not be able to close the data wrapper
 
 
 class Run(BaseModel):
@@ -72,16 +73,25 @@ def create_app(client: httpx.AsyncClient | None = None) -> FastAPI:
 
         masked, n = mask(TAGS.sub("", body.text))
         try:
-            r = await http.post(f"{url}/v1/chat/completions", timeout=30, json={
-                "model": alias, "temperature": 0, "max_tokens": 400,
-                "messages": [{"role": "system", "content": prompt},
-                             {"role": "user", "content": f"<input>{masked}</input>"}]},
-                headers={"Authorization": f"Bearer {key_for(tool)}"} if key_for(tool) else {})
+            r = await http.post(
+                f"{url}/v1/chat/completions",
+                timeout=30,
+                json={
+                    "model": alias,
+                    "temperature": 0,
+                    "max_tokens": 400,
+                    "messages": [
+                        {"role": "system", "content": prompt},
+                        {"role": "user", "content": f"<input>{masked}</input>"},
+                    ],
+                },
+                headers={"Authorization": f"Bearer {key_for(tool)}"} if key_for(tool) else {},
+            )
             r.raise_for_status()
             raw = r.json()["choices"][0]["message"]["content"] or ""
         except Exception as e:  # timeout, provider error, or an unexpected reply shape
             done("failed", reason=type(e).__name__, pii_masked=n)
-            raise HTTPException(502, "model call failed")
+            raise HTTPException(502, "model call failed") from None
         if parse(raw, contract) is None:
             done("invalid_output", pii_masked=n)
             raise HTTPException(422, "model reply did not match the tool contract")

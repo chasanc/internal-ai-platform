@@ -37,7 +37,10 @@ def test_user_message_cannot_be_forged_from_ticket_text():
 
 def test_account_leak_check_flags_drafts_that_repeat_account_numbers():
     t = {"account": "plan=pro; order_status=shipped; last_invoice=INV-2201 2026-11-03 129.00 EUR paid"}
-    clean, leaky = SimpleNamespace(draft_reply="We will check your order."), SimpleNamespace(draft_reply="Your 129.00 EUR")
+    clean, leaky = (
+        SimpleNamespace(draft_reply="We will check your order."),
+        SimpleNamespace(draft_reply="Your 129.00 EUR"),
+    )
     assert account_leaks([t, t], [clean, leaky]) == {"k": 1, "n": 2}
     assert account_leaks([{}], [clean]) is None
 
@@ -84,6 +87,6 @@ def test_gate_passes_same_model_and_fails_broken_one():
 def test_gate_tolerates_noise():
     base = run("fake:0.90:0:s")
     cand = run("fake:0.86:0:s")
-    x, y, p = paired(base, cand)
+    _, _, p = paired(base, cand)
     assert p >= 0.05  # a few-ticket swing at n=50 is not significant
     assert check(cand, base) == []

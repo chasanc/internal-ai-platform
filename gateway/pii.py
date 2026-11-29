@@ -6,6 +6,7 @@ codes after a keyword, US tax ids. Amounts and invoice numbers are left alone. S
 names and free-form addresses still get through.
 shortcut: regex only; swap in a Presidio backend when names or more languages matter.
 """
+
 import re
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
@@ -17,16 +18,17 @@ ADDRESS = re.compile(
     rf"\b\d{{1,5}}[a-z]?\s+(?:{_W}\s+){{1,3}}(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|boulevard|blvd)\b"  # 12 Baker Street
     rf"|\b[^\W\d_]*(?:straße|strasse|gasse|weg|platz)\s+\d{{1,5}}[a-z]?\b"  # Hauptstraße 12
     rf"|\b(?:calle|avenida|rue|via|plaza)\s+(?:{_W}\s+){{0,3}}\d{{1,5}}[a-z]?\b",  # Calle Mayor 5, Rue de la Paix 3
-    re.I,
+    re.IGNORECASE,
 )
 
 
 # Financial identifiers. Amounts, invoice numbers and vendor names are deliberately NOT masked: the finance tool needs them.
 IBAN = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{2,4}){3,8}(?![A-Za-z0-9])")
 ACCOUNT = re.compile(  # "account no. 12345678", "routing: 021000021", "sort code 20-00-00": keyword, then a digit run
-    r"\b(account|acct|a/c|routing|sort code|bsb)\b((?:\s+(?:number|no\.?|#))?\s*[:#]?\s*)(\d[\d -]{4,}\d)", re.I
+    r"\b(account|acct|a/c|routing|sort code|bsb)\b((?:\s+(?:number|no\.?|#))?\s*[:#]?\s*)(\d[\d -]{4,}\d)",
+    re.IGNORECASE,
 )
-SWIFT = re.compile(r"\b(swift|bic)\b(\s*(?:code)?\s*[:#]?\s*)([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b", re.I)
+SWIFT = re.compile(r"\b(swift|bic)\b(\s*(?:code)?\s*[:#]?\s*)([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b", re.IGNORECASE)
 SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")  # US social security / tax id
 
 

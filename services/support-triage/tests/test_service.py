@@ -1,4 +1,5 @@
 """Service tests. No network and no real model: the model is a stub or the deterministic fake."""
+
 import asyncio
 import json
 
@@ -8,11 +9,11 @@ from fastapi.testclient import TestClient
 
 from app.gateway import Gateway
 from app.handler import Deps
-from sync_handle import handle
 from app.helpdesk import InMemoryHelpdesk
 from app.main import create_app
 from evals.models import FakeModel
 from evals.run import load_tickets
+from sync_handle import handle
 
 GOOD = json.dumps({"category": "billing", "priority": "high", "needs_human": True, "draft_reply": "Sorry about that."})
 SECRET = "my card number is 4111 1111 1111 1111"
@@ -48,12 +49,15 @@ def test_pii_is_masked_before_the_model_sees_it():
     assert seen == ["<ticket>Refund to [CARD], write to [EMAIL]</ticket>"]
 
 
-@pytest.mark.parametrize("complete", [
-    boom,
-    lambda s, u: "Sure! billing",
-    lambda s, u: json.dumps({"category": "hacked", "priority": "low", "needs_human": False}),
-    lambda s, u: GOOD.replace("}", ', "extra": 1}'),
-])
+@pytest.mark.parametrize(
+    "complete",
+    [
+        boom,
+        lambda s, u: "Sure! billing",
+        lambda s, u: json.dumps({"category": "hacked", "priority": "low", "needs_human": False}),
+        lambda s, u: GOOD.replace("}", ', "extra": 1}'),
+    ],
+)
 def test_every_fallback_writes_nothing(complete):
     d, h = make(complete)
     assert handle("t1", "hi", d) == "fallback"
