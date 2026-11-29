@@ -73,13 +73,66 @@ Real model calls are off by default. `make eval`, `make up-real` and `make smoke
 
 ## Honest limits
 
-- Evals are 50 tickets, one run per model. Priority results were tuned on the same labels as the rubric. A 20-ticket held-out run (haiku only) scored priority 0.90, interval 0.70 to 0.97, which is encouraging but small, and the same author labelled it.
-- The department golden sets (16 items each) have only been run against a stub that returns the answer, so they prove the pipeline, not model quality.
-- The PII and financial-id masker is regex only (emails, cards, phones, addresses, IBANs, keyword-led account numbers, tax ids). Names, free-form addresses and bare account numbers pass through, and replies are not masked. The gateway applies it to every request as a second layer; that hook is unit-tested and loads in the mock stack, but the mock model ignores its input, so it has not been seen end to end with a real model.
-- Idempotency is in memory by default (a retried delivery is caught while the first is in flight, but a restart forgets everything); `IDEMPOTENCY_DB` switches to a SQLite file that survives restarts and is shared by workers on one machine, and `IDEMPOTENCY_DB_URL` to Postgres for several instances (tested against a fake connection and in the local two-instance stack, not a managed database). The default helpdesk is a fake; a REST adapter (`HELPDESK_URL`), a pull adapter for a helpdesk with no webhook (`POLL_URL` and `POLL_TOKEN`, one instance only, see the runbook; its API shape is assumed) and an optional Postgres account lookup (`CUSTOMER_DB_URL`) exist but were only tested against fakes, never a live helpdesk or database.
-- The service prompt is v3 (it adds an optional account line). v3 was run once per model on the golden set, plus haiku on the 12-case account set (`evals/datasets/support-triage.account.jsonl`, not gated) and the 20-ticket held-out set. The baseline and `candidate.json` are the haiku v3 result. These runs call the models directly; the gateway, the account lookup and the full service path were not exercised with a real model.
-- Telemetry is logs plus a report script (`scripts/telemetry_report.py`: action rates, fallback rate, latency, cost per tool). There are no dashboards or alerting; the cost input format is assumed, not checked against a live gateway.
-- The webhook checks a shared secret (`WEBHOOK_SECRET`), not a body signature, and has no replay window. If the variable is unset the service refuses to start (`ALLOW_INSECURE_LOCAL=1` is the local-only opt-out). The demo compose stack sets a dev-only default and `make smoke` checks that a request without the secret gets 401. Put it behind a private network or gateway in real use.
-- Input is bounded (20,000 characters of ticket text) and the schema is strict, but there is no rate limit.
-- CI runs the tests and the gate with mock models only; no provider keys are configured on GitHub. Real-model runs (`make eval`, `make up-real smoke-real`) are local and manual. The mock Docker stack has been run end to end, and the real path was run once (2026-11-27, `make up-real smoke-real`): one ticket in shadow mode through the service and gateway to a real model, outcome `shadow`, about 1.4 s. That ticket had no personal data, so the gateway masking hook was not seen working with a real model, and the account lookup and helpdesk adapter were not in that run.
-- Registry owners (`@example.com`) and CODEOWNERS teams are placeholders for a fictional organisation.
+This is a reference implementation, not a production-ready platform.
+
+### Evaluation
+
+The main evaluation uses 50 tickets and one run per model. The priority rubric was tuned using the same labels included in the evaluation.
+
+A separate 20-ticket held-out run of Haiku scored 0.90 on priority, with an interval from 0.70 to 0.97. That result is encouraging, but the dataset is small and the same author labelled it.
+
+Each department tool has a 16-item golden dataset. Those datasets have only been run against a stub that returns the expected answer. They test the evaluation pipeline, not model quality.
+
+Prompt v3 adds an optional account line. It was run once per model on the main golden dataset. Haiku was also run on the 12-ticket account dataset and the 20-ticket held-out dataset. The baseline and `candidate.json` contain the Haiku v3 results.
+
+These evaluations call models directly. They do not exercise the gateway, account lookup, or full service path.
+
+### Data masking
+
+The masker uses regular expressions for email addresses, payment cards, phone numbers, addresses, IBANs, keyword-led account numbers, and tax IDs.
+
+It does not reliably catch names, free-form addresses, or account numbers without a nearby keyword. Model replies are not masked.
+
+The gateway applies the masker to every request as a second layer. That hook has unit tests and loads in the mock stack. Because the mock model ignores its input, the masking path has not been verified end to end with a real model.
+
+### Helpdesk and storage adapters
+
+Idempotency uses memory by default. It catches a retry while the first request is still running, but a restart clears its history.
+
+Set `IDEMPOTENCY_DB` to use SQLite. This survives restarts and can be shared by workers on one machine.
+
+Set `IDEMPOTENCY_DB_URL` to use Postgres across multiple instances. The Postgres path has been tested with a fake connection and in the local two-instance stack, not against a managed database.
+
+The default helpdesk is a fake. The repo also includes:
+
+- a REST adapter configured with `HELPDESK_URL`
+- a polling adapter configured with `POLL_URL` and `POLL_TOKEN`
+- an optional Postgres account lookup configured with `CUSTOMER_DB_URL`
+
+The polling adapter assumes an API shape and should run as a single instance. See the runbook for details.
+
+These adapters have only been tested against fakes. They have not been used with a live helpdesk or database.
+
+### Security
+
+The webhook uses a shared secret from `WEBHOOK_SECRET`. It does not verify a body signature and has no replay window.
+
+The service refuses to start when the secret is missing. `ALLOW_INSECURE_LOCAL=1` provides a local-only opt-out. The demo Compose stack sets a development default, and `make smoke` verifies that requests without the secret receive a `401`.
+
+Put the service behind a private network or gateway before using it outside a local environment.
+
+Ticket text is limited to 20,000 characters and model output must match a strict schema. The service does not have a rate limit.
+
+### Operations
+
+Telemetry consists of logs and `scripts/telemetry_report.py`, which reports action rates, fallback rate, latency, and cost per tool. There are no dashboards or alerts. The expected cost input format has not been checked against a live gateway.
+
+GitHub Actions runs the tests and evaluation gate with mock models. No provider keys are stored in GitHub.
+
+Real-model runs are local and manual. The mock Docker stack has been tested end to end.
+
+The real path was run once on 2026-11-27 using `make up-real smoke-real`. One ticket passed through the service and gateway to a real model in shadow mode. The result was `shadow`, and the call took about 1.4 seconds.
+
+That ticket contained no personal data, so the run did not prove that gateway masking works with a real model. It also did not exercise the account lookup or helpdesk adapter.
+
+Registry owners using `@example.com` addresses and the CODEOWNERS teams are placeholders for the fictional organisation.

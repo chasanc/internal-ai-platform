@@ -22,9 +22,56 @@ webhook (`ticket_id`, `text`) -> kill switch? -> duplicate? -> gateway call -> s
 
 ## Real helpdesk and account context (both optional, off by default)
 
-- **Helpdesk:** set `HELPDESK_URL`, `HELPDESK_USER`, `HELPDESK_TOKEN` and the note goes to that helpdesk as a non-public comment (`RestHelpdesk`). Unset, the in-memory fake is used. Not yet checked against a live helpdesk; for a different API replace that one class.
-- **Account context:** set `CUSTOMER_DB_URL` (a Postgres URL for a read-only role) and install the extra: `pip install "psycopg[binary]"`. The webhook may then carry `requester_email`; the service looks up plan, order status and last invoice from the view `support_customer_context` (columns `email` lower-cased, `plan`, `order_status`, `invoice_number`, `invoice_date`, `invoice_amount`, `invoice_status`; the database owner creates it and its unique email). The email never goes to the model, the logs or the note. No match, several matches or an error means the draft uses the ticket text alone. A drafted note with account data tells the agent to verify the sender first. Prompt v3 tells the model how to use the account line (priority and needs_human only, never copied into the draft). v3 was evaluated on 2026-11-27 (ADR 0001): golden set on four models, haiku on the account set (`account_leaks` 0 of 12, one invalid reply) and the held-out set. Those calls went straight to the providers, not through the gateway or the lookup, so trial the lookup in shadow mode before going live. To re-run: `make eval MODEL=...` and `uv run python -m evals.run MODEL --dataset evals/datasets/support-triage.account.jsonl --out ...` (`account_leaks` must stay 0). Going from v2 to v3 also lets each ticket be processed once more, because the duplicate key includes the prompt version.
-- The triage log line gains `account`: `off`, `found`, `none` or `error`.
+### Helpdesk
+
+Set `HELPDESK_URL`, `HELPDESK_USER` and `HELPDESK_TOKEN` to post the note as a non-public comment through `RestHelpdesk`. Without these settings, the service uses the in-memory fake.
+
+The adapter has not been checked against a live helpdesk. Replace `RestHelpdesk` if your helpdesk uses a different API.
+
+### Account context
+
+Install the Postgres driver:
+
+```sh
+pip install "psycopg[binary]"
+```
+
+Set `CUSTOMER_DB_URL` to a Postgres URL for a read-only role. The database owner must create a `support_customer_context` view with one row per lower-cased email and these columns:
+
+- `email`
+- `plan`
+- `order_status`
+- `invoice_number`
+- `invoice_date`
+- `invoice_amount`
+- `invoice_status`
+
+When the webhook includes `requester_email`, the service looks up that customer's plan, order status and last invoice. The email is never sent to the model or written to logs or notes.
+
+The service uses the ticket text alone when the lookup returns no match, several matches or an error. When account data is available, the draft tells the agent to verify the sender first. Prompt v3 allows account data to affect `priority` and `needs_human`, but never to appear in `draft_reply`.
+
+The `triage` log event records the lookup result as `account`: `off`, `found`, `none` or `error`.
+
+### Evaluate before enabling it
+
+Prompt v3 was evaluated on 2026-11-27:
+
+- the golden dataset was run on four models
+- Haiku was run on the account dataset, with 0 of 12 account leaks and one invalid reply
+- Haiku was also run on the held-out dataset
+
+Those calls went directly to the providers. They did not pass through the gateway or account lookup, so trial the lookup with `SHADOW_MODE=1` before enabling writes.
+
+Re-run the main and account evaluations with:
+
+```sh
+make eval MODEL=...
+uv run python -m evals.run MODEL \
+  --dataset evals/datasets/support-triage.account.jsonl \
+  --out ...
+```
+
+`account_leaks` must remain 0. Moving from prompt v2 to v3 also allows each ticket to be processed once more because the idempotency key includes the prompt version.
 
 ## A helpdesk with no webhook (pull)
 
@@ -43,7 +90,12 @@ JSON lines. `triage` events carry `ticket_id`, `prompt_version`, `model`, `outco
 
 ## Changing the prompt or model
 
-1. Edit the prompt or alias. 2. `make eval MODEL=...` and commit `evals/results/candidate.json`. 3. `make gate`. CI blocks the PR without a candidate result. 4. Trial in shadow mode, then go live.
+1. Edit the prompt or gateway alias.
+2. Run `make eval MODEL=...`.
+3. Commit `evals/results/candidate.json` with the change. CI blocks the PR when this file is missing.
+4. Run `make gate`.
+5. Trial the change with `SHADOW_MODE=1`.
+6. Review the results before enabling writes.
 
 ## Known limits
 

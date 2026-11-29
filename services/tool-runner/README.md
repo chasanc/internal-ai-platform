@@ -18,6 +18,12 @@
 
 The runner only summarises; the crawl, its schedule and the delivery live in the automation platform.
 
+## Stop it
+
+Disable the automation route or revoke `RUN_SECRET` to stop new runs. If one tool must stop while others continue, remove it from `RUN_TOOLS` and restart the runner.
+
+For tool-specific checks and recovery steps, see the corresponding file under [`registry/runbooks/`](../../registry/runbooks/).
+
 ## Config
 
 | Variable | Purpose |
@@ -32,3 +38,5 @@ Logs are JSON lines with tool, outcome, `duration_ms` and the PII count; never t
 ## Limits
 
 No rate limit and no replay window: one shared secret, so put it behind the platform's network controls. Tested against a stub gateway only; no real model has run through it.
+
+Escalate repeated `502` responses to the gateway owner. A single `422` means the model returned an invalid reply; repeated `422` responses should go to the tool owner named in its registry file.
