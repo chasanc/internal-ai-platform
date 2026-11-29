@@ -8,7 +8,7 @@ COPY services/support-triage/prompts ./prompts
 COPY evals/__init__.py evals/schema.py ./evals/
 # PII masker, applied before any text leaves for the gateway
 COPY gateway/__init__.py gateway/pii.py ./gateway/
-RUN useradd --system app
+RUN useradd --system app && mkdir /data && chown app /data  # /data holds the poll cursor; a new volume copies this owner
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
