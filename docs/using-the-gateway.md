@@ -2,12 +2,18 @@
 
 The gateway is a LiteLLM proxy that speaks the OpenAI chat format on `POST /v1/chat/completions`. Every tool calls it the same way. Only the prompt, the alias and the output contract differ.
 
-Everything below runs for free against the mock stack (`make up`), but the `mock` alias returns a fixed support-triage reply, so a department tool's reply will fail its contract there. To see a valid department reply you need a real alias, which costs money. See the README before running one.
+Everything below runs for free against the mock stack (`make up`), but the `mock` alias returns a fixed support-triage reply. Department tools reject that reply because it does not match their contracts. To get a valid department reply, use a real alias. This costs money; read [Run it locally](../README.md#run-it-locally) before enabling real calls.
 
 ## The rules every caller follows
 
 1. **Call an alias, never a provider model.** Aliases are in `gateway/litellm.config.yaml`. Each tool's allowed aliases are in its registry file (`registry/tier*/<tool>.yaml`).
-2. **Use the tool's own key.** `registry/issue_keys.py` creates one key per tool with its budget and alias allow-list. A key is shown once and the gateway stores only a hash, so `--apply` requires `--out <file>` (a new file, mode 0600, one `tool=key` line each): move it into your secret store and delete it. Tools that already have a key are skipped; to reissue one, delete its key in the gateway first. A key used on an alias outside its allow-list gets a 403. The demo stack accepts the dev master key instead, `sk-dev-only-master`, which you must never reuse elsewhere.
+2. **Use the tool's own key.**
+   - `registry/issue_keys.py` creates one key per tool with its budget and alias allow-list.
+   - The gateway shows a key once and stores only its hash. For this reason, `--apply` requires `--out <file>`.
+   - The output must be a new file with mode `0600`. It contains one `tool=key` line per tool. Move the values into your secret store, then delete the file.
+   - Tools that already have a key are skipped. To reissue a key, delete the old key from the gateway first.
+   - A key used with an alias outside its allow-list receives a `403`.
+   - The demo stack accepts `sk-dev-only-master`. This is a development key; never use it elsewhere.
 3. **Mask PII first.** `gateway/pii.py` is the masker (emails, cards, phones, addresses, IBANs, account numbers, tax ids). The support service and the Python client apply it before every call. The gateway masks every request again as a safety net (`gateway/mask_hook.py`), so a caller that forgets still does not send these to the provider, but raw text has then already reached the gateway. Amounts and invoice numbers are not masked. Replies are not masked.
 4. **Wrap user text in tags and say it is untrusted.** Each prompt tells the model to ignore instructions inside `<input>` (or `<ticket>`).
 5. **Validate the reply.** A reply that is not valid JSON for the contract is a failure, not a partial result. Take the fallback path (no write, human handles it), as in ADR 0005.
@@ -15,7 +21,13 @@ Everything below runs for free against the mock stack (`make up`), but the `mock
 
 ## Other languages
 
-`examples/ts/ask.ts` (Node 22.18+), `examples/go/ask.go` (standard library only) and `examples/csharp/Ask.cs` (.NET 10 SDK) are the same client for the department tools, run from the repo root. Each takes `<tool> <alias> <text>`, reads the tool's `prompt.md` and `contract.json`, and exits 0 for a valid reply, 1 for an invalid one and 2 for a failed call (`go run` reports 1 for any non-zero exit, but prints the real status). They do not mask PII themselves (the gateway does, see rule 3), and they do not cover `support-triage`, whose prompt lives in the service.
+`examples/ts/ask.ts` (Node 22.18+), `examples/go/ask.go` (standard library only) and `examples/csharp/Ask.cs` (.NET 10 SDK) are equivalent clients for the department tools. Run them from the repository root. Each accepts `<tool> <alias> <text>`, reads the tool's `prompt.md` and `contract.json`, and returns:
+
+- `0` for a valid reply
+- `1` for an invalid reply
+- `2` for a failed call
+
+`go run` reports `1` for any non-zero exit but prints the real status. These clients rely on the gateway for PII masking, as described in rule 3. They do not support `support-triage`, whose prompt lives in the service.
 
 ```
 node examples/ts/ask.ts supplier-delay-triage triage-default "A storm closed the port. 2 days late."
