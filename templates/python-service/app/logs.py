@@ -1,4 +1,5 @@
 """Structured log lines (JSON, one per event). Never pass request or ticket text in here."""
+
 import json
 import sys
 import time

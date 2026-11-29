@@ -55,9 +55,11 @@ def idempotency_from_env():
 
 def create_app(deps: Deps | None = None) -> FastAPI:
     d = deps or Deps(
-        complete=Gateway(os.environ.get("GATEWAY_URL", "http://gateway:4000"),
-                         os.environ.get("MODEL_ALIAS", "triage-default"),
-                         os.environ.get("GATEWAY_KEY", "")).complete,
+        complete=Gateway(
+            os.environ.get("GATEWAY_URL", "http://gateway:4000"),
+            os.environ.get("MODEL_ALIAS", "triage-default"),
+            os.environ.get("GATEWAY_KEY", ""),
+        ).complete,
         helpdesk=helpdesk_from_env(),
         lookup=PostgresCustomerLookup(os.environ["CUSTOMER_DB_URL"]) if os.environ.get("CUSTOMER_DB_URL") else None,
         model=os.environ.get("MODEL_ALIAS", "triage-default"),
@@ -65,7 +67,9 @@ def create_app(deps: Deps | None = None) -> FastAPI:
     )
     secret = os.environ.get("WEBHOOK_SECRET", "")  # shortcut: shared secret, no body signature or replay window
     if not secret and not flag("ALLOW_INSECURE_LOCAL"):  # fail closed: no secret means no service, not an open one
-        raise RuntimeError("WEBHOOK_SECRET is not set; set it, or set ALLOW_INSECURE_LOCAL=1 for local development only")
+        raise RuntimeError(
+            "WEBHOOK_SECRET is not set; set it, or set ALLOW_INSECURE_LOCAL=1 for local development only"
+        )
 
     def require_secret(x_webhook_secret: str = Header(default="")) -> None:
         if secret and not hmac.compare_digest(x_webhook_secret, secret):
@@ -79,8 +83,15 @@ def create_app(deps: Deps | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI):
         poller = None
         if deps is None and isinstance(d.helpdesk, PullHelpdesk):  # one instance only; see app/pull.py
-            poller = asyncio.create_task(run(d.helpdesk, d, float(os.environ.get("POLL_INTERVAL_S", "30")),
-                                             os.environ.get("POLL_CURSOR_FILE"), refresh_flags))
+            poller = asyncio.create_task(
+                run(
+                    d.helpdesk,
+                    d,
+                    float(os.environ.get("POLL_INTERVAL_S", "30")),
+                    os.environ.get("POLL_CURSOR_FILE"),
+                    refresh_flags,
+                )
+            )
         yield
         if poller:
             poller.cancel()

@@ -4,6 +4,7 @@ Tier rules (one place, so a tool cannot pick its own tier):
   base tier from data:  public=1, internal=2, personal=3, financial=3
   human_check "none" raises it one tier (max 3): unreviewed output is riskier.
 """
+
 import json
 import sys
 from pathlib import Path
@@ -38,7 +39,9 @@ def check(root: Path = ROOT) -> list[str]:
         folder = int(path.parent.name.removeprefix("tier"))
         want = derive_tier(tool["data"], tool["human_check"])
         if tool["tier"] != want:
-            errors.append(f"{rel}: tier is {tool['tier']} but data={tool['data']}, human_check={tool['human_check']} gives tier {want}")
+            errors.append(
+                f"{rel}: tier is {tool['tier']} but data={tool['data']}, human_check={tool['human_check']} gives tier {want}"
+            )
         if folder != want:
             errors.append(f"{rel}: file is in tier{folder}/ but the tool is tier {want}; move it")
         if tool["name"] != path.stem:
@@ -48,8 +51,11 @@ def check(root: Path = ROOT) -> list[str]:
         names[tool["name"]] = path
         if not (root / tool["runbook"]).is_file():
             errors.append(f"{rel}: runbook {tool['runbook']} does not exist")
-        errors += [f"{rel}: model alias '{a}' is not defined in gateway/litellm.config.yaml"
-                   for a in tool["allowed_models"] if a not in aliases]
+        errors += [
+            f"{rel}: model alias '{a}' is not defined in gateway/litellm.config.yaml"
+            for a in tool["allowed_models"]
+            if a not in aliases
+        ]
 
     for tier_dir in sorted((root / "registry").glob("tier*")):
         if f"/registry/{tier_dir.name}/" not in codeowners:

@@ -1,4 +1,5 @@
 """Regression tests for the review findings: dedupe race, webhook secret, input bounds, strict schema, prompt sync."""
+
 import json
 import threading
 import time
@@ -7,12 +8,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.handler import PROMPT_VERSION, Deps
-from sync_handle import handle
 from app.helpdesk import InMemoryHelpdesk
 from app.main import create_app
 from evals.models import PROMPT_PATH
 from evals.schema import parse_triage
 from gateway.pii import mask
+from sync_handle import handle
 
 GOOD = json.dumps({"category": "billing", "priority": "high", "needs_human": True, "draft_reply": "Sorry."})
 
@@ -97,7 +98,7 @@ def test_masker_stays_fast_on_long_input():
 
 def test_schema_rejects_non_bool_needs_human():
     for bad in ('"yes"', '"true"', "1"):
-        raw = '{"category":"billing","priority":"high","needs_human":%s,"draft_reply":""}' % bad
+        raw = f'{{"category":"billing","priority":"high","needs_human":{bad},"draft_reply":""}}'
         assert parse_triage(raw) is None
     assert parse_triage(GOOD) is not None
 

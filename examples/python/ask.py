@@ -7,6 +7,7 @@ What it does, in order: mask PII (the gateway does not), send the tool's prompt 
 wrapped in untrusted-data tags as the user message, call the tool's registry alias, then check the reply against the
 tool's contract. Exit 0 = valid, 1 = invalid output (treat as the fallback path), 2 = the call failed.
 """
+
 import argparse
 import json
 import os
@@ -46,18 +47,23 @@ def build_request(tool: str, text: str, alias: str) -> tuple[dict, int]:
     """Returns (request body, number of PII replacements)."""
     system, tag, _ = tool_spec(tool)
     masked, n = mask(text)
-    body = {"model": alias, "temperature": 0, "max_tokens": 400,
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": f"<{tag}>{masked}</{tag}>"}]}
+    body = {
+        "model": alias,
+        "temperature": 0,
+        "max_tokens": 400,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": f"<{tag}>{masked}</{tag}>"}],
+    }
     return body, n
 
 
-def ask(tool: str, text: str, url: str, alias: str, key: str,
-        client: httpx.Client | None = None) -> tuple[str, bool, int]:
+def ask(
+    tool: str, text: str, url: str, alias: str, key: str, client: httpx.Client | None = None
+) -> tuple[str, bool, int]:
     """Returns (raw reply, valid against the contract, PII replacements)."""
     body, n = build_request(tool, text, alias)
-    r = (client or httpx).post(f"{url.rstrip('/')}/v1/chat/completions", json=body,
-                               headers={"Authorization": f"Bearer {key}"}, timeout=60)
+    r = (client or httpx).post(
+        f"{url.rstrip('/')}/v1/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"}, timeout=60
+    )
     r.raise_for_status()
     raw = r.json()["choices"][0]["message"]["content"] or ""
     return raw, tool_spec(tool)[2](raw), n
@@ -78,7 +84,9 @@ def main() -> None:
         body["messages"][0]["content"] = body["messages"][0]["content"][:80] + "..."
         print(json.dumps(body, indent=1))
         return
-    key = os.environ.get("GATEWAY_KEY", "sk-dev-only-master")  # in real use, the tool's own key from registry.issue_keys
+    key = os.environ.get(
+        "GATEWAY_KEY", "sk-dev-only-master"
+    )  # in real use, the tool's own key from registry.issue_keys
     try:
         raw, valid, n = ask(a.tool, a.text, a.url, alias, key)
     except httpx.HTTPError as e:

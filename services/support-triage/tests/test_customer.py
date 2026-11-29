@@ -1,4 +1,5 @@
 """Customer lookup and the REST helpdesk adapter. No database, no network, no real model."""
+
 import json
 
 import httpx
@@ -6,8 +7,8 @@ import pytest
 
 from app.customer import QUERY, Account, InMemoryCustomerLookup, PostgresCustomerLookup
 from app.handler import Deps
-from sync_handle import handle
 from app.helpdesk import InMemoryHelpdesk, RestHelpdesk
+from sync_handle import handle
 
 GOOD = json.dumps({"category": "billing", "priority": "high", "needs_human": True, "draft_reply": "Sorry."})
 ACCOUNT = Account("pro", "shipped", "INV-1042", "2026-11-02", "129.00 EUR", "paid")
@@ -76,6 +77,7 @@ def deps(lookup, seen=None, **kw):
         if seen is not None:
             seen.append(user)
         return GOOD
+
     return Deps(complete=complete, helpdesk=InMemoryHelpdesk(), lookup=lookup, **kw)
 
 
@@ -83,8 +85,12 @@ def test_account_reaches_prompt_and_note_but_email_reaches_neither_nor_the_logs(
     seen = []
     d = deps(InMemoryCustomerLookup({EMAIL: ACCOUNT}), seen)
     assert handle("t1", "where is my refund", d, EMAIL) == "posted"
-    assert seen == ["<ticket>where is my refund</ticket>\n<account>plan=pro; order_status=shipped; "
-                    "last_invoice=INV-1042 2026-11-02 129.00 EUR paid</account>"]
+    assert seen == [
+        (
+            "<ticket>where is my refund</ticket>\n<account>plan=pro; order_status=shipped; "
+            "last_invoice=INV-1042 2026-11-02 129.00 EUR paid</account>"
+        )
+    ]
     note = d.helpdesk.notes["t1"][0]
     assert "verify the sender" in note and "INV-1042" in note
     out = capsys.readouterr().out
@@ -116,14 +122,18 @@ def test_without_lookup_or_email_nothing_changes():
 
 
 def helpdesk(handler):
-    return RestHelpdesk("https://help.example/", "agent@co", "tok", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    return RestHelpdesk(
+        "https://help.example/", "agent@co", "tok", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
 
 
 def test_rest_helpdesk_posts_a_non_public_comment_with_auth():
     seen = {}
 
     def handler(req: httpx.Request) -> httpx.Response:
-        seen.update(method=req.method, url=str(req.url), body=json.loads(req.content), auth=req.headers["authorization"])
+        seen.update(
+            method=req.method, url=str(req.url), body=json.loads(req.content), auth=req.headers["authorization"]
+        )
         return httpx.Response(200, json={})
 
     helpdesk(handler).post_private_note("42", "draft")

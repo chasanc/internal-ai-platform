@@ -5,6 +5,7 @@ covers callers that do not (other languages, curl, a new tool). Masking is idemp
 Only user, assistant and tool messages are masked: the system prompt is ours. If masking fails the request is
 rejected, never sent on unmasked.
 """
+
 from litellm.integrations.custom_logger import CustomLogger
 
 try:
@@ -19,7 +20,10 @@ def mask_content(content):
     if isinstance(content, str):
         return mask(content)[0]
     if isinstance(content, list):  # OpenAI content parts: [{"type": "text", "text": "..."}]
-        return [{**p, "text": mask(p["text"])[0]} if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in content]
+        return [
+            {**p, "text": mask(p["text"])[0]} if isinstance(p, dict) and isinstance(p.get("text"), str) else p
+            for p in content
+        ]
     return content
 
 

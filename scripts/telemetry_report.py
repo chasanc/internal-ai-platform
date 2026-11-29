@@ -9,6 +9,7 @@ Exit code 1 means an alert fired (fallback rate, or the kill switch was used), s
 shortcut: that row shape is assumed from the gateway's spend records, not checked against a live one; adapt the
 field names in cost() if they differ.
 """
+
 import argparse
 import json
 import sys
@@ -17,7 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from evals.stats import percentile  # noqa: E402
+from evals.stats import percentile
 
 FALLBACK_ALERT = 0.05  # same threshold as the runbook
 MIN_TICKETS = 20  # below this a rate is noise, so no alert
@@ -46,8 +47,12 @@ def quality(events: list[dict]) -> dict:
     out = {}
     for v in sorted(set(posted) | set(acts)):
         n = sum(acts[v].values())
-        out[v] = {"posted": posted[v], "actions": n, "coverage": round(n / posted[v], 3) if posted[v] else None,
-                  **{a: round(acts[v][a] / n, 3) if n else None for a in ("sent", "edited", "discarded")}}
+        out[v] = {
+            "posted": posted[v],
+            "actions": n,
+            "coverage": round(n / posted[v], 3) if posted[v] else None,
+            **{a: round(acts[v][a] / n, 3) if n else None for a in ("sent", "edited", "discarded")},
+        }
     return out
 
 
@@ -62,10 +67,14 @@ def outage(events: list[dict]) -> dict:
         alerts.append(f"fallback rate {rate:.1%} over {handled} tickets (threshold {FALLBACK_ALERT:.0%})")
     if outcomes["killed"]:
         alerts.append(f"kill switch was used on {outcomes['killed']} tickets")
-    return {"outcomes": dict(outcomes), "fallback_rate": None if rate is None else round(rate, 3),
-            "fallback_reasons": dict(Counter(e.get("reason") for e in t if e["outcome"] == "fallback")),
-            "account_lookup": dict(Counter(e["account"] for e in t if "account" in e)),
-            "latency_ms": {"p50": percentile(ms, 0.5), "p95": percentile(ms, 0.95)}, "alerts": alerts}
+    return {
+        "outcomes": dict(outcomes),
+        "fallback_rate": None if rate is None else round(rate, 3),
+        "fallback_reasons": dict(Counter(e.get("reason") for e in t if e["outcome"] == "fallback")),
+        "account_lookup": dict(Counter(e["account"] for e in t if "account" in e)),
+        "latency_ms": {"p50": percentile(ms, 0.5), "p95": percentile(ms, 0.95)},
+        "alerts": alerts,
+    }
 
 
 def cost(rows: list[dict]) -> dict:

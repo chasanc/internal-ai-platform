@@ -8,6 +8,7 @@ LiteLLM shows a new key once and stores only a hash, so --apply requires --out: 
 0600) with one `tool=key` line per key. Move it into your secret store and delete it. A tool whose alias already has
 a key is skipped, so a repeat run is safe; to reissue one, delete its key in the gateway first.
 """
+
 import os
 import sys
 from pathlib import Path
@@ -36,8 +37,12 @@ def key_request(tool: dict) -> dict:
 def issue(tool: dict, url: str, master_key: str, client: httpx.Client | None = None) -> str:
     """Returns the new key. The caller must put it in a secret store; never log it.
     shortcut: no rotation or revoke; a repeat call hits LiteLLM's unique key_alias and fails loudly."""
-    r = (client or httpx).post(f"{url.rstrip('/')}/key/generate", json=key_request(tool),
-                               headers={"Authorization": f"Bearer {master_key}"}, timeout=30)
+    r = (client or httpx).post(
+        f"{url.rstrip('/')}/key/generate",
+        json=key_request(tool),
+        headers={"Authorization": f"Bearer {master_key}"},
+        timeout=30,
+    )
     r.raise_for_status()
     return r.json()["key"]
 
@@ -46,8 +51,12 @@ def existing_aliases(url: str, master_key: str, client: httpx.Client | None = No
     """Aliases of keys the gateway already has. LiteLLM keeps only a hash, so a key cannot be read back later."""
     aliases, page, pages = set(), 1, 1
     while page <= pages:
-        r = (client or httpx).get(f"{url.rstrip('/')}/key/list", params={"return_full_object": "true", "size": 100, "page": page},
-                                  headers={"Authorization": f"Bearer {master_key}"}, timeout=30)
+        r = (client or httpx).get(
+            f"{url.rstrip('/')}/key/list",
+            params={"return_full_object": "true", "size": 100, "page": page},
+            headers={"Authorization": f"Bearer {master_key}"},
+            timeout=30,
+        )
         r.raise_for_status()
         body = r.json()
         aliases |= {k["key_alias"] for k in body["keys"] if isinstance(k, dict) and k.get("key_alias")}

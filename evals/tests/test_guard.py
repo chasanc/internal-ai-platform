@@ -9,5 +9,8 @@ def test_tests_cannot_make_real_model_calls():
 
 
 def test_fake_models_still_work():
-    assert make_model("fake:1.0").predict({"id": "t1", "text": "hi", "category": "other", "priority": "low",
-                                          "needs_human": False}).raw.startswith("{")
+    assert (
+        make_model("fake:1.0")
+        .predict({"id": "t1", "text": "hi", "category": "other", "priority": "low", "needs_human": False})
+        .raw.startswith("{")
+    )

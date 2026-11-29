@@ -31,7 +31,9 @@ def test_apply_without_out_is_refused_and_issues_nothing(gateway, capsys):
 def test_apply_saves_every_key_owner_only(gateway, tmp_path):
     out = tmp_path / "keys.txt"
     assert main(["--apply", "--out", str(out)]) == 0
-    assert dict(line.split("=", 1) for line in out.read_text().splitlines()) == {t["name"]: f"sk-{t['name']}" for t in load_tools()}
+    assert dict(line.split("=", 1) for line in out.read_text().splitlines()) == {
+        t["name"]: f"sk-{t['name']}" for t in load_tools()
+    }
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
 
 
@@ -60,7 +62,9 @@ def test_an_existing_file_is_never_overwritten(gateway, tmp_path):
 def test_existing_aliases_reads_every_page():
     def handler(req):
         page = int(req.url.params["page"])
-        return httpx.Response(200, json={"keys": [{"key_alias": f"t{page}"}, {"key_alias": None}, "sk-hash"], "total_pages": 2})
+        return httpx.Response(
+            200, json={"keys": [{"key_alias": f"t{page}"}, {"key_alias": None}, "sk-hash"], "total_pages": 2}
+        )
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
     assert existing_aliases("http://gw", "master", client) == {"t1", "t2"}

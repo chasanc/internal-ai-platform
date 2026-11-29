@@ -1,4 +1,5 @@
 """Helpdesk adapter. The service only ever writes a private note; it never replies to the customer."""
+
 from typing import Protocol
 from urllib.parse import quote
 
@@ -27,8 +28,9 @@ class RestHelpdesk:
     shortcut: not checked against a live helpdesk, and no retry; a failure takes the single fallback path.
     """
 
-    def __init__(self, base_url: str, user: str, token: str, timeout_s: float = 10.0,
-                 client: httpx.Client | None = None):
+    def __init__(
+        self, base_url: str, user: str, token: str, timeout_s: float = 10.0, client: httpx.Client | None = None
+    ):
         self.base_url = base_url.rstrip("/")
         self.auth = (f"{user}/token", token)
         self.timeout_s = timeout_s
@@ -38,6 +40,7 @@ class RestHelpdesk:
         r = self.client.put(
             f"{self.base_url}/api/v2/tickets/{quote(ticket_id, safe='')}.json",  # the id comes from a webhook body
             json={"ticket": {"comment": {"body": body, "public": False}}},
-            auth=self.auth, timeout=self.timeout_s,
+            auth=self.auth,
+            timeout=self.timeout_s,
         )
         r.raise_for_status()

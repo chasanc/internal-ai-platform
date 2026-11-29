@@ -4,8 +4,10 @@ The lookup key is the requester's email. It stays inside the service: never logg
 The allow-list is enforced twice: the SQL reads one database view that exposes only these columns, and Account has
 only these fields, so a wider view cannot leak more.
 """
+
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Protocol
 
 
 @dataclass(frozen=True)
@@ -20,8 +22,10 @@ class Account:
     def render(self) -> str:
         """One line for the prompt. Angle brackets are dropped so a value cannot close the <account> tag."""
         v = {k: str(x).replace("<", "").replace(">", "") for k, x in vars(self).items()}
-        return (f"plan={v['plan']}; order_status={v['order_status']}; last_invoice={v['invoice_number']} "
-                f"{v['invoice_date']} {v['invoice_amount']} {v['invoice_status']}")
+        return (
+            f"plan={v['plan']}; order_status={v['order_status']}; last_invoice={v['invoice_number']} "
+            f"{v['invoice_date']} {v['invoice_amount']} {v['invoice_status']}"
+        )
 
 
 class CustomerLookup(Protocol):
@@ -45,8 +49,10 @@ class InMemoryCustomerLookup:
 
 
 # The database owner defines this view (lower-cased email, only these columns) and grants a read-only role on it.
-QUERY = ("SELECT plan, order_status, invoice_number, invoice_date, invoice_amount, invoice_status "
-         "FROM support_customer_context WHERE email = %s LIMIT 2")
+QUERY = (
+    "SELECT plan, order_status, invoice_number, invoice_date, invoice_amount, invoice_status "
+    "FROM support_customer_context WHERE email = %s LIMIT 2"
+)
 
 
 class PostgresCustomerLookup:
@@ -58,7 +64,8 @@ class PostgresCustomerLookup:
     def __init__(self, dsn: str = "", connect: Callable | None = None):
         if connect is None:
             import psycopg  # optional dependency: pip install "psycopg[binary]"
-            connect = lambda: psycopg.connect(dsn, connect_timeout=5, options="-c default_transaction_read_only=on")  # noqa: E731
+
+            connect = lambda: psycopg.connect(dsn, connect_timeout=5, options="-c default_transaction_read_only=on")
         self.connect = connect
 
     def find(self, email: str) -> Account | None:

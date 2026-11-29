@@ -5,6 +5,7 @@
 The requests go through the load balancer, so they land on both triage instances; only the shared claims table in
 Postgres can make exactly one of them win. Mock model, no cost.
 """
+
 import asyncio
 import os
 import sys
@@ -30,8 +31,9 @@ async def main() -> int:
         else:
             print(f"smoke-ha: {url} never became healthy")
             return 2
-        rs = await asyncio.gather(*(c.post(f"{url}/webhook", json=ticket, headers={"X-Webhook-Secret": secret})
-                                    for _ in range(12)))
+        rs = await asyncio.gather(
+            *(c.post(f"{url}/webhook", json=ticket, headers={"X-Webhook-Secret": secret}) for _ in range(12))
+        )
     outcomes = Counter(r.json().get("outcome") if r.status_code == 200 else f"http {r.status_code}" for r in rs)
     print(f"smoke-ha: {dict(outcomes)}")
     return 0 if outcomes == {"posted": 1, "duplicate": 11} else 1

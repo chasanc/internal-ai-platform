@@ -9,9 +9,15 @@ from registry.issue_keys import issue, key_request, load_tools
 from registry.registry_check import ROOT, check, derive_tier
 
 GOOD = {
-    "name": "demo-tool", "owner": "demo@example.com", "description": "A demo tool for the tests.",
-    "data": "internal", "human_check": "required", "tier": 2, "runbook": "rb.md",
-    "allowed_models": ["triage-default"], "budget_usd_month": 10,
+    "name": "demo-tool",
+    "owner": "demo@example.com",
+    "description": "A demo tool for the tests.",
+    "data": "internal",
+    "human_check": "required",
+    "tier": 2,
+    "runbook": "rb.md",
+    "allowed_models": ["triage-default"],
+    "budget_usd_month": 10,
 }
 
 
@@ -48,16 +54,19 @@ def test_tier_is_derived_from_data_and_human_check():
     assert derive_tier("financial", "none") == 3
 
 
-@pytest.mark.parametrize("change, tier_dir, expect", [
-    ({"owner": None}, "tier2", "None is not of type 'string'"),
-    ({"tier": 1}, "tier2", "gives tier 2"),
-    ({"data": "personal", "tier": 3}, "tier2", "move it"),
-    ({"runbook": "missing.md"}, "tier2", "does not exist"),
-    ({"allowed_models": ["gpt-9000"]}, "tier2", "not defined in gateway"),
-    ({"name": "other-name"}, "tier2", "must equal the file name"),
-    ({"surprise": 1}, "tier2", "Additional properties"),
-    ({"budget_usd_month": 0}, "tier2", "minimum"),
-])
+@pytest.mark.parametrize(
+    "change, tier_dir, expect",
+    [
+        ({"owner": None}, "tier2", "None is not of type 'string'"),
+        ({"tier": 1}, "tier2", "gives tier 2"),
+        ({"data": "personal", "tier": 3}, "tier2", "move it"),
+        ({"runbook": "missing.md"}, "tier2", "does not exist"),
+        ({"allowed_models": ["gpt-9000"]}, "tier2", "not defined in gateway"),
+        ({"name": "other-name"}, "tier2", "must equal the file name"),
+        ({"surprise": 1}, "tier2", "Additional properties"),
+        ({"budget_usd_month": 0}, "tier2", "minimum"),
+    ],
+)
 def test_each_bad_case_is_rejected(repo, change, tier_dir, expect):
     shutil.rmtree(repo / "registry")
     tool = {**GOOD, **change}
