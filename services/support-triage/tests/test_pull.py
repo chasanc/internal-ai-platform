@@ -3,7 +3,6 @@ import asyncio
 import json
 
 import httpx
-
 from app.handler import Deps
 from app.idempotency import InMemoryIdempotencyStore
 from app.pull import MAX_TEXT, PAGE, PullHelpdesk, poll_once, run
@@ -112,8 +111,9 @@ def test_a_full_page_with_one_timestamp_does_not_loop_for_ever():
 
 def test_the_app_starts_the_poller_only_when_poll_url_is_set(monkeypatch):
     import time
-    from fastapi.testclient import TestClient
+
     from app import main
+    from fastapi.testclient import TestClient
 
     monkeypatch.setenv("ALLOW_INSECURE_LOCAL", "1")
     monkeypatch.setenv("POLL_INTERVAL_S", "0.01")

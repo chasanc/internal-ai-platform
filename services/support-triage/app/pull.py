@@ -12,7 +12,7 @@ cursor is a plain file, no backoff after errors; upgrade when you run more than 
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -72,7 +72,7 @@ async def poll_once(src: PullHelpdesk, d: Deps, cursor: str) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 async def run(src: PullHelpdesk, d: Deps, interval_s: float = 30.0, cursor_file: str | None = None,
@@ -88,6 +88,6 @@ async def run(src: PullHelpdesk, d: Deps, interval_s: float = 30.0, cursor_file:
                 cursor = new
                 if path:
                     path.write_text(cursor)
-        except Exception as e:  # the cursor stays put, so the next round retries from the same place
+        except Exception as e:  # noqa: BLE001  the cursor stays put, so the next round retries from the same place
             log("poll_error", reason=type(e).__name__)
         await asyncio.sleep(interval_s)

@@ -1,17 +1,20 @@
 import asyncio
-import os
-
 import hmac
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from app.customer import PostgresCustomerLookup
 from app.gateway import Gateway
 from app.handler import Deps, handle, record_action
-from app.customer import PostgresCustomerLookup
 from app.helpdesk import Helpdesk, InMemoryHelpdesk, RestHelpdesk
-from app.idempotency import InMemoryIdempotencyStore, PostgresIdempotencyStore, SQLiteIdempotencyStore
+from app.idempotency import (
+    InMemoryIdempotencyStore,
+    PostgresIdempotencyStore,
+    SQLiteIdempotencyStore,
+)
 from app.pull import PullHelpdesk, run
 
 
