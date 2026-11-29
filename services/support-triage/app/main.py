@@ -1,15 +1,21 @@
-import os
-
+import asyncio
 import hmac
+import os
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from app.customer import PostgresCustomerLookup
 from app.gateway import Gateway
 from app.handler import Deps, handle, record_action
-from app.customer import PostgresCustomerLookup
 from app.helpdesk import Helpdesk, InMemoryHelpdesk, RestHelpdesk
-from app.idempotency import InMemoryIdempotencyStore, PostgresIdempotencyStore, SQLiteIdempotencyStore
+from app.idempotency import (
+    InMemoryIdempotencyStore,
+    PostgresIdempotencyStore,
+    SQLiteIdempotencyStore,
+)
+from app.pull import PullHelpdesk, run
 
 
 class Webhook(BaseModel):
@@ -28,7 +34,10 @@ def flag(name: str) -> bool:
 
 
 def helpdesk_from_env() -> Helpdesk:
-    """HELPDESK_URL selects the real adapter and then needs the user and token too; unset means the in-memory fake."""
+    """POLL_URL selects the pull helpdesk (it also starts the poller). HELPDESK_URL selects the push adapter and then
+    needs the user and token too; neither set means the in-memory fake."""
+    if os.environ.get("POLL_URL"):
+        return PullHelpdesk(os.environ["POLL_URL"], os.environ["POLL_TOKEN"])
     if not os.environ.get("HELPDESK_URL"):
         return InMemoryHelpdesk()
     return RestHelpdesk(os.environ["HELPDESK_URL"], os.environ["HELPDESK_USER"], os.environ["HELPDESK_TOKEN"])
@@ -62,7 +71,21 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         if secret and not hmac.compare_digest(x_webhook_secret, secret):
             raise HTTPException(401, "bad or missing X-Webhook-Secret")
 
-    app = FastAPI(title="support-triage")
+    def refresh_flags() -> None:  # env flags are read per request so the kill switch works without a restart
+        if deps is None:
+            d.kill_switch, d.shadow = flag("KILL_SWITCH"), flag("SHADOW_MODE")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        poller = None
+        if deps is None and isinstance(d.helpdesk, PullHelpdesk):  # one instance only; see app/pull.py
+            poller = asyncio.create_task(run(d.helpdesk, d, float(os.environ.get("POLL_INTERVAL_S", "30")),
+                                             os.environ.get("POLL_CURSOR_FILE"), refresh_flags))
+        yield
+        if poller:
+            poller.cancel()
+
+    app = FastAPI(title="support-triage", lifespan=lifespan)
 
     @app.get("/healthz")
     def healthz():
@@ -70,8 +93,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
 
     @app.post("/webhook", dependencies=[Depends(require_secret)])
     async def webhook(w: Webhook):
-        if deps is None:  # env flags are read per request so the kill switch works without a restart
-            d.kill_switch, d.shadow = flag("KILL_SWITCH"), flag("SHADOW_MODE")
+        refresh_flags()
         return {"outcome": await handle(w.ticket_id, w.text, d, w.requester_email)}
 
     @app.post("/agent-action", dependencies=[Depends(require_secret)])
