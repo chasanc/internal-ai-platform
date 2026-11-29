@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/chasanc/internal-ai-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/chasanc/internal-ai-platform/actions/workflows/ci.yml)
 
-A small reference implementation of an internal AI platform: how to choose a model, prove a change is safe, and keep tools governed. Everything is synthetic and fictional.
+A reference implementation of an internal AI platform: how to choose a model, prove a change is safe, and keep tools governed. Everything is synthetic and fictional.
 
 **The problem:** teams adopt AI tools quickly, and nobody can say which model to use, whether a prompt or model change made things worse, or which tools touch sensitive data. This repo answers those three questions with working code instead of slides.
 
