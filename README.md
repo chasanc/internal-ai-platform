@@ -8,10 +8,21 @@ A small reference implementation of an internal AI platform: how to choose a mod
 
 **Headline result:** on 50 synthetic support tickets, the cheapest model (Claude Haiku) matched the larger models on category at about 5% of Sonnet's cost per ticket. The numbers, intervals and caveats are below and in ADR 0001.
 
+## What you get
+
+- **Model and prompt changes are tested, not guessed.** A CI gate blocks a change that is significantly worse than the baseline (paired exact test, not an eyeball comparison), and the results carry confidence intervals. Proven on 50 synthetic tickets; see Results below for how small that is.
+- **Sensitive data is masked before it leaves.** Ticket text is masked in the service and again inside the gateway on every request. The masker is regex only, and Honest limits says what it misses.
+- **One governed list of AI tools.** Each tool is a YAML file in the registry; its risk tier is derived from the data it touches and whether a human reviews it, and CI enforces the rule. Each tool gets its own gateway key, alias and budget.
+- **It fails safe.** A kill switch, a shadow mode that drafts but posts nothing, and a single fallback path that writes nothing and leaves the ticket in the normal queue. A retried ticket never gets a second note, including behind a load balancer (Postgres claim store, tested in a local two-instance stack).
+- **It fits the helpdesk you have.** A webhook in, or a poller for a helpdesk without one, and a private note out. Both adapters are tested against fakes only, never a live helpdesk.
+- **Cheap by default.** The smallest model that passes the gate is the baseline; on the synthetic set that is about 5% of Sonnet's cost per ticket.
+
+Everything here runs on synthetic data with a mock model unless you opt in to real calls.
+
 ## What is here
 
 - **`evals/`**: field-level evaluation with confidence intervals, a paired regression test and a CI gate. See ADR 0001 for a four-model comparison and ADR 0004 for why not an LLM judge.
-- **`services/support-triage/`**: a webhook service that drafts private notes, with a kill switch, shadow mode, idempotency and one fallback path.
+- **`services/support-triage/`**: a service that drafts private notes from a helpdesk webhook, or by polling a helpdesk that has none, with a kill switch, shadow mode, idempotency and one fallback path.
 - **`gateway/`**: LiteLLM config with aliases and one fallback, plus a PII and financial-id masker that also runs inside the gateway on every request.
 - **`registry/`**: tool registry in YAML. Tier is derived from data class and human review; CI enforces it.
 - **`tools/`**: six small tools (engineering, two for marketing, finance, people, supply), each with a prompt, a contract and a golden set. `competitor-digest` summarises crawled public page text; the crawl and the delivery stay outside this repo.
@@ -21,6 +32,7 @@ A small reference implementation of an internal AI platform: how to choose a mod
 ```mermaid
 flowchart LR
     H[Helpdesk] -->|webhook + secret| S[support-triage service]
+    S -.->|poll, if no webhook| H
     S -->|mask PII| M[gateway/pii.py]
     M --> G[LiteLLM gateway + mask hook]
     G -->|alias, retry, one fallback| P1[Provider A]
@@ -64,7 +76,7 @@ Real model calls are off by default. `make eval`, `make up-real` and `make smoke
 - Evals are 50 tickets, one run per model. Priority results were tuned on the same labels as the rubric. A 20-ticket held-out run (haiku only) scored priority 0.90, interval 0.70 to 0.97, which is encouraging but small, and the same author labelled it.
 - The department golden sets (16 items each) have only been run against a stub that returns the answer, so they prove the pipeline, not model quality.
 - The PII and financial-id masker is regex only (emails, cards, phones, addresses, IBANs, keyword-led account numbers, tax ids). Names, free-form addresses and bare account numbers pass through, and replies are not masked. The gateway applies it to every request as a second layer; that hook is unit-tested and loads in the mock stack, but the mock model ignores its input, so it has not been seen end to end with a real model.
-- Idempotency is in memory by default (a retried delivery is caught while the first is in flight, but a restart forgets everything); `IDEMPOTENCY_DB` switches to a SQLite file that survives restarts and is shared by workers on one machine, and `IDEMPOTENCY_DB_URL` to Postgres for several instances (tested against a fake connection and in the local two-instance stack, not a managed database). The default helpdesk is a fake; a REST adapter (`HELPDESK_URL`) and an optional Postgres account lookup (`CUSTOMER_DB_URL`) exist but were only tested against fakes, never a live helpdesk or database.
+- Idempotency is in memory by default (a retried delivery is caught while the first is in flight, but a restart forgets everything); `IDEMPOTENCY_DB` switches to a SQLite file that survives restarts and is shared by workers on one machine, and `IDEMPOTENCY_DB_URL` to Postgres for several instances (tested against a fake connection and in the local two-instance stack, not a managed database). The default helpdesk is a fake; a REST adapter (`HELPDESK_URL`), a pull adapter for a helpdesk with no webhook (`POLL_URL` and `POLL_TOKEN`, one instance only, see the runbook; its API shape is assumed) and an optional Postgres account lookup (`CUSTOMER_DB_URL`) exist but were only tested against fakes, never a live helpdesk or database.
 - The service prompt is v3 (it adds an optional account line). v3 was run once per model on the golden set, plus haiku on the 12-case account set (`evals/datasets/support-triage.account.jsonl`, not gated) and the 20-ticket held-out set. The baseline and `candidate.json` are the haiku v3 result. These runs call the models directly; the gateway, the account lookup and the full service path were not exercised with a real model.
 - Telemetry is logs plus a report script (`scripts/telemetry_report.py`: action rates, fallback rate, latency, cost per tool). There are no dashboards or alerting; the cost input format is assumed, not checked against a live gateway.
 - The webhook checks a shared secret (`WEBHOOK_SECRET`), not a body signature, and has no replay window. If the variable is unset the service refuses to start (`ALLOW_INSECURE_LOCAL=1` is the local-only opt-out). The demo compose stack sets a dev-only default and `make smoke` checks that a request without the secret gets 401. Put it behind a private network or gateway in real use.

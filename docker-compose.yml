@@ -41,6 +41,14 @@ services:
       MODEL_ALIAS: mock
       SHADOW_MODE: "1"
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-only-webhook-secret}  # demo value; set a real one with: openssl rand -hex 32
+      POLL_URL: ${POLL_URL:-}  # set with POLL_TOKEN to poll a helpdesk that has no webhook (one instance only)
+      POLL_TOKEN: ${POLL_TOKEN:-}
+      POLL_INTERVAL_S: ${POLL_INTERVAL_S:-30}
+      POLL_CURSOR_FILE: ${POLL_CURSOR_FILE:-}  # a path on a mounted volume, or a restart skips tickets that arrived meanwhile
+    volumes: ["triage-state:/data"]  # set POLL_CURSOR_FILE=/data/poll.cursor to keep the poll position across restarts
     ports: ["8000:8000"]
     depends_on:
       gateway: {condition: service_healthy}
+
+volumes:
+  triage-state:
