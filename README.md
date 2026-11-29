@@ -21,6 +21,7 @@ A small reference implementation of an internal AI platform: how to choose a mod
 ```mermaid
 flowchart LR
     H[Helpdesk] -->|webhook + secret| S[support-triage service]
+    S -.->|poll, if no webhook| H
     S -->|mask PII| M[gateway/pii.py]
     M --> G[LiteLLM gateway + mask hook]
     G -->|alias, retry, one fallback| P1[Provider A]
