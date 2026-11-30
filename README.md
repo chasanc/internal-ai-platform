@@ -21,14 +21,6 @@ Everything here runs on synthetic data with a mock model unless you opt in to re
 
 ## What is here
 
-- **`evals/`**: field-level evaluation with confidence intervals, a paired regression test and a CI gate. See ADR 0001 for a four-model comparison and ADR 0004 for why not an LLM judge.
-- **`services/support-triage/`**: a service that drafts private notes from a helpdesk webhook, or by polling a helpdesk that has none, with a kill switch, shadow mode, idempotency and one fallback path.
-- **`gateway/`**: LiteLLM config with aliases and one fallback, plus a PII and financial-id masker that also runs inside the gateway on every request.
-- **`registry/`**: tool registry in YAML. Tier is derived from data class and human review; CI enforces it.
-- **`tools/`**: six small tools (engineering, two for marketing, finance, people, supply), each with a prompt, a contract and a golden set. `competitor-digest` summarises crawled public page text; the crawl and the delivery stay outside this repo.
-- **`examples/`** and [`docs/using-the-gateway.md`](docs/using-the-gateway.md): a client in Python, TypeScript, Go and C# and example calls for each department, with the rules every caller follows.
-- **`docs/`**: architecture and decision records, and [`docs/load-balancing.md`](docs/load-balancing.md) for running several instances (`make up-ha smoke-ha`), and [`docs/deploying.md`](docs/deploying.md) for what AWS or GCP would need (untested there).
-
 ```mermaid
 flowchart TD
     H[Helpdesk] -->|webhook + secret| S[support-triage service]
@@ -44,6 +36,14 @@ flowchart TD
 ```
 
 More detail on each part is in [`docs/architecture.md`](docs/architecture.md).
+
+- **`evals/`**: field-level evaluation with confidence intervals, a paired regression test and a CI gate. See ADR 0001 for a four-model comparison and ADR 0004 for why not an LLM judge.
+- **`services/support-triage/`**: a service that drafts private notes from a helpdesk webhook, or by polling a helpdesk that has none, with a kill switch, shadow mode, idempotency and one fallback path.
+- **`gateway/`**: LiteLLM config with aliases and one fallback, plus a PII and financial-id masker that also runs inside the gateway on every request.
+- **`registry/`**: tool registry in YAML. Tier is derived from data class and human review; CI enforces it.
+- **`tools/`**: six small tools (engineering, two for marketing, finance, people, supply), each with a prompt, a contract and a golden set. `competitor-digest` summarises crawled public page text; the crawl and the delivery stay outside this repo.
+- **`examples/`** and [`docs/using-the-gateway.md`](docs/using-the-gateway.md): a client in Python, TypeScript, Go and C# and example calls for each department, with the rules every caller follows.
+- **`docs/`**: architecture and decision records, and [`docs/load-balancing.md`](docs/load-balancing.md) for running several instances (`make up-ha smoke-ha`), and [`docs/deploying.md`](docs/deploying.md) for what AWS or GCP would need (untested there).
 
 ## Results
 
