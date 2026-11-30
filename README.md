@@ -93,7 +93,7 @@ The masker uses regular expressions for email addresses, payment cards, phone nu
 
 It does not reliably catch names, free-form addresses, or account numbers without a nearby keyword. Model replies are not masked.
 
-The gateway applies the masker to every request as a second layer. That hook has unit tests and loads in the mock stack. Because the mock model ignores its input, the masking path has not been verified end to end with a real model.
+The gateway applies the masker to every request as a second layer. That hook has unit tests and loads in the mock stack. The mock model ignores its input, so it cannot show masking working. On 2026-11-30 one real call (Haiku, sent straight to the gateway with fake PII) came back with `[EMAIL]`, `[PHONE]`, `[CARD]` and `[IBAN]` in place of the values, so the hook masks those four types before text reaches a provider. That was a single call. It did not cover names, free-form addresses or the service path.
 
 ### Helpdesk and storage adapters
 
@@ -133,6 +133,6 @@ Real-model runs are local and manual. The mock Docker stack has been tested end 
 
 The real path was run once on 2026-11-27 using `make up-real smoke-real`. One ticket passed through the service and gateway to a real model in shadow mode. The result was `shadow`, and the call took about 1.4 seconds.
 
-That ticket contained no personal data, so the run did not prove that gateway masking works with a real model. It also did not exercise the account lookup or helpdesk adapter.
+That ticket contained no personal data, so it did not test masking (see the separate 2026-11-30 call under Data masking). It also did not exercise the account lookup or helpdesk adapter.
 
 Registry owners using `@example.com` addresses and the CODEOWNERS teams are placeholders for the fictional organisation.
