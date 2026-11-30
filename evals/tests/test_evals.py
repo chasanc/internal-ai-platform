@@ -96,22 +96,33 @@ def test_gate_tolerates_noise():
     assert check(cand, base) == []
 
 
-def _reg(*rows: tuple[str, bool, bool, bool]) -> dict:
+MODEL = "fake:0.92:0:s"
+
+
+def _reg(*rows: tuple[str, bool, bool, bool], model: str = MODEL) -> dict:
     per_ticket = [
         {"id": i, "valid": v, "category_ok": c, "needs_human_ok": h, "priority_ok": False} for i, v, c, h in rows
     ]
-    return {"metrics": {"n": len(rows), "per_ticket": per_ticket}}
+    return {"model": model, "metrics": {"n": len(rows), "per_ticket": per_ticket}}
+
+
+def test_regression_result_from_another_model_is_rejected():
+    base = run(MODEL)
+    assert check(base, base, _reg(("r1", True, True, True), model="fake:1.0")) == [
+        f"regression result is from fake:1.0, candidate is {MODEL}: re-run the slice"
+    ]
+    assert check(base, base, _reg(model="fake:1.0")) == []  # an empty slice has nothing to mismatch
 
 
 def test_flipped_regression_ticket_fails_a_gate_that_golden_passes():
-    base = cand = run("fake:0.92:0:s")
+    base = cand = run(MODEL)
     assert check(cand, base) == []  # golden alone is fine
     fails = check(cand, base, _reg(("r1", True, True, True), ("r2", True, False, True), ("r3", False, False, False)))
     assert fails == ["regression r2: category_ok", "regression r3: valid, category_ok, needs_human_ok"]
 
 
 def test_regression_gate_ignores_priority_and_is_a_no_op_when_empty():
-    base = run("fake:0.92:0:s")
+    base = run(MODEL)
     assert check(base, base, _reg(("r1", True, True, True))) == []  # priority_ok is False in the helper, not gated
     assert check(base, base, _reg()) == []
     assert check(base, base, run("fake:1.0", dataset=REGRESSION)) == []  # what evals.run writes for an empty slice
@@ -120,13 +131,13 @@ def test_regression_gate_ignores_priority_and_is_a_no_op_when_empty():
 
 def test_gate_cli_exit_codes(tmp_path):
     base = tmp_path / "base.json"
-    base.write_text(json.dumps(run("fake:0.92:0:s")))
+    base.write_text(json.dumps(run(MODEL)))
     flipped = tmp_path / "flipped.json"
     flipped.write_text(json.dumps(_reg(("r1", True, False, True))))
 
     def gate(*extra: str) -> subprocess.CompletedProcess:
         cmd = [sys.executable, "-m", "evals.gate", str(base), str(base), *extra]
-        return subprocess.run(cmd, capture_output=True, text=True)
+        return subprocess.run(cmd, capture_output=True, text=True, cwd=Path(__file__).parents[2])  # repo root
 
     assert gate().returncode == 0  # the old two-argument contract
     assert gate("--regression", str(flipped)).returncode == 1

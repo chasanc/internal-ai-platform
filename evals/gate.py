@@ -29,9 +29,14 @@ FLOORS = {"schema_compliance": 0.95, "category_accuracy": 0.70}
 REGRESSION_FIELDS = ("valid", "category_ok", "needs_human_ok")
 
 
-def check_regression(reg: dict | None) -> list[str]:
-    """One failure per flipped ticket. Never mixed into FLOORS or the McNemar test above."""
+def check_regression(reg: dict | None, model: str) -> list[str]:
+    """One failure per flipped ticket. Never mixed into FLOORS or the McNemar test above.
+    The result must come from the candidate's model, or a stale file would judge the wrong one."""
     rows = reg["metrics"]["per_ticket"] if reg else []
+    if not rows:
+        return []
+    if reg["model"] != model:
+        return [f"regression result is from {reg['model']}, candidate is {model}: re-run the slice"]
     return [
         f"regression {r['id']}: {', '.join(k for k in REGRESSION_FIELDS if not r[k])}"
         for r in rows
@@ -51,7 +56,7 @@ def check(cand: dict, base: dict, regression: dict | None = None) -> list[str]:
             f"category regression vs baseline: baseline-only-right={base_only} "
             f"candidate-only-right={cand_only} p={p:.3f}"
         )
-    return fails + check_regression(regression)
+    return fails + check_regression(regression, cand["model"])
 
 
 if __name__ == "__main__":
