@@ -14,7 +14,8 @@ Optional, separate from all of the above:
 
 The regression file is `evals.run` output on evals/datasets/support-triage.regression.jsonl: masked tickets a human
 corrected after a production miss. Any of them failing valid, category or needs_human fails the gate. No floor, no
-McNemar: each one is a case that must not flip back. No file, or no tickets in it, means no check.
+McNemar: each one is a case that must not flip back. No file, or no tickets in it, means no check. A file whose
+model, prompt or dataset differs from the candidate's is stale and fails the gate: re-run the slice.
 """
 
 import argparse
@@ -27,16 +28,20 @@ from evals.compare import ALPHA, paired
 FLOORS = {"schema_compliance": 0.95, "category_accuracy": 0.70}
 # priority stays out until ADR 0001 lets it into the gate; an invalid reply fails all three
 REGRESSION_FIELDS = ("valid", "category_ok", "needs_human_ok")
+REGRESSION_DATASET = "support-triage.regression.jsonl"
 
 
-def check_regression(reg: dict | None, model: str) -> list[str]:
+def check_regression(reg: dict | None, cand: dict) -> list[str]:
     """One failure per flipped ticket. Never mixed into FLOORS or the McNemar test above.
-    The result must come from the candidate's model, or a stale file would judge the wrong one."""
+    The result must match the candidate's model and prompt and be a run on the regression dataset,
+    or a stale file would judge the wrong thing."""
     rows = reg["metrics"]["per_ticket"] if reg else []
     if not rows:
         return []
-    if reg["model"] != model:
-        return [f"regression result is from {reg['model']}, candidate is {model}: re-run the slice"]
+    want = {"model": cand.get("model"), "prompt": cand.get("prompt"), "dataset": REGRESSION_DATASET}
+    stale = [f"{k} is {reg.get(k)}, expected {v}" for k, v in want.items() if reg.get(k) != v]
+    if stale:
+        return [f"regression result is stale ({'; '.join(stale)}): re-run the slice"]
     return [
         f"regression {r['id']}: {', '.join(k for k in REGRESSION_FIELDS if not r[k])}"
         for r in rows
@@ -56,7 +61,7 @@ def check(cand: dict, base: dict, regression: dict | None = None) -> list[str]:
             f"category regression vs baseline: baseline-only-right={base_only} "
             f"candidate-only-right={cand_only} p={p:.3f}"
         )
-    return fails + check_regression(regression, cand["model"])
+    return fails + check_regression(regression, cand)
 
 
 if __name__ == "__main__":

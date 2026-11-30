@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from evals.compare import paired
 from evals.gate import check
-from evals.run import DATASET, load_tickets, run
+from evals.run import DATASET, PROMPT_PATH, load_tickets, run
 from evals.schema import parse_triage, user_message
 from evals.score import account_leaks
 from evals.stats import mcnemar_exact, wilson
@@ -99,18 +99,31 @@ def test_gate_tolerates_noise():
 MODEL = "fake:0.92:0:s"
 
 
-def _reg(*rows: tuple[str, bool, bool, bool], model: str = MODEL) -> dict:
+def _reg(
+    *rows: tuple[str, bool, bool, bool],
+    model: str = MODEL,
+    prompt: str = PROMPT_PATH.name,
+    dataset: str = REGRESSION.name,
+) -> dict:
     per_ticket = [
         {"id": i, "valid": v, "category_ok": c, "needs_human_ok": h, "priority_ok": False} for i, v, c, h in rows
     ]
-    return {"model": model, "metrics": {"n": len(rows), "per_ticket": per_ticket}}
+    return {
+        "model": model,
+        "dataset": dataset,
+        "prompt": prompt,
+        "metrics": {"n": len(rows), "per_ticket": per_ticket},
+    }
 
 
-def test_regression_result_from_another_model_is_rejected():
-    base = run(MODEL)
-    assert check(base, base, _reg(("r1", True, True, True), model="fake:1.0")) == [
-        f"regression result is from fake:1.0, candidate is {MODEL}: re-run the slice"
+def test_stale_regression_result_is_rejected():
+    base, row = run(MODEL), ("r1", True, True, True)
+    assert check(base, base, _reg(row, model="fake:1.0")) == [
+        f"regression result is stale (model is fake:1.0, expected {MODEL}): re-run the slice"
     ]
+    assert "prompt is triage.v1.md" in check(base, base, _reg(row, prompt="triage.v1.md"))[0]
+    assert "dataset is support-triage.golden.jsonl" in check(base, base, _reg(row, dataset=DATASET.name))[0]
+    assert check(base, base, {"metrics": {"per_ticket": [{"id": "r1"}]}})[0].startswith("regression result is stale")
     assert check(base, base, _reg(model="fake:1.0")) == []  # an empty slice has nothing to mismatch
 
 
@@ -142,6 +155,10 @@ def test_gate_cli_exit_codes(tmp_path):
     assert gate().returncode == 0  # the old two-argument contract
     assert gate("--regression", str(flipped)).returncode == 1
     assert "regression r1: category_ok" in gate("--regression", str(flipped)).stdout
+    stale = tmp_path / "stale.json"
+    stale.write_text(json.dumps(_reg(("r1", True, True, True), model="fake:1.0")))
+    assert gate("--regression", str(stale)).returncode == 1
+    assert "regression result is stale" in gate("--regression", str(stale)).stdout
 
 
 def test_regression_dataset_is_well_formed_and_kept_out_of_golden():
