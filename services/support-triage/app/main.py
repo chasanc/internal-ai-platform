@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import os
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -16,6 +17,7 @@ from app.idempotency import (
     SQLiteIdempotencyStore,
 )
 from app.pull import PullHelpdesk, run
+from evals.schema import CATEGORIES, PRIORITIES
 
 
 class Webhook(BaseModel):
@@ -27,6 +29,10 @@ class Webhook(BaseModel):
 class AgentAction(BaseModel):
     ticket_id: str = Field(max_length=128)
     action: str = Field(max_length=32)
+    # what the agent changed the model's answer to; labels only, never ticket text
+    category: Literal[*CATEGORIES] | None = None
+    priority: Literal[*PRIORITIES] | None = None
+    needs_human: bool | None = None
 
 
 def flag(name: str) -> bool:
@@ -109,7 +115,8 @@ def create_app(deps: Deps | None = None) -> FastAPI:
 
     @app.post("/agent-action", dependencies=[Depends(require_secret)])
     def agent_action(a: AgentAction):
-        if not record_action(a.ticket_id, a.action):
+        corrected = a.model_dump(include={"category", "priority", "needs_human"}, exclude_none=True)
+        if not record_action(a.ticket_id, a.action, corrected):
             raise HTTPException(422, "action must be sent, edited or discarded")
         return {"ok": True}
 

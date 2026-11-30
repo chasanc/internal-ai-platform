@@ -1,5 +1,6 @@
 BASELINE  ?= evals/baselines/support-triage.json
 CANDIDATE ?= evals/results/candidate.json
+REGRESSION ?= evals/results/regression.json
 MODEL     ?=
 MAX_SPEND ?= 0.50
 
@@ -45,5 +46,7 @@ smoke-real:
 	uv run python scripts/smoke.py http://localhost:8000
 
 # Gate a candidate against the baseline. With no candidate, the baseline is checked against its own floors.
+# If evals/results/regression.json exists it is checked too: every ticket in the regression slice must still pass.
+# Produce it with: uv run python -m evals.run MODEL --dataset evals/datasets/support-triage.regression.jsonl --out $(REGRESSION)
 gate:
-	uv run python -m evals.gate $(if $(wildcard $(CANDIDATE)),$(CANDIDATE),$(BASELINE)) $(BASELINE)
+	uv run python -m evals.gate $(if $(wildcard $(CANDIDATE)),$(CANDIDATE),$(BASELINE)) $(BASELINE) $(if $(wildcard $(REGRESSION)),--regression $(REGRESSION))

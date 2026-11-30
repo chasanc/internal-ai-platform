@@ -81,7 +81,7 @@ The API shape in `app/pull.py` is assumed and fictional; it has only run against
 
 ## Logs
 
-JSON lines. `triage` events carry `ticket_id`, `prompt_version`, `model`, `outcome`, and for posted or shadow the category, priority and needs_human. `agent_action` events (`sent`, `edited`, `discarded`) come from `POST /agent-action`. Ticket text is never logged. `triage` events also carry `duration_ms` (whole request). To read them: `docker compose logs --no-log-prefix support-triage > triage.log`, then `python scripts/telemetry_report.py triage.log [--since-minutes 60] [--spend spend.json]`. It prints agent action rates and report coverage per prompt version, fallback rate and reasons, latency p50/p95, and cost per tool key; it exits 1 when the fallback rate is above 5% (over at least 20 tickets) or the kill switch was used.
+JSON lines. `triage` events carry `ticket_id`, `prompt_version`, `model`, `outcome`, and for posted or shadow the category, priority and needs_human. `agent_action` events (`sent`, `edited`, `discarded`) come from `POST /agent-action`; the body may also carry the labels the agent changed (`category`, `priority`, `needs_human`), logged as `corrected_*` (ADR 0001). Ticket text is never logged. `triage` events also carry `duration_ms` (whole request). To read them: `docker compose logs --no-log-prefix support-triage > triage.log`, then `python scripts/telemetry_report.py triage.log [--since-minutes 60] [--spend spend.json]`. It prints agent action rates and report coverage per prompt version, fallback rate and reasons, latency p50/p95, and cost per tool key; it exits 1 when the fallback rate is above 5% (over at least 20 tickets) or the kill switch was used.
 
 ## Alerts to set up in deployment
 

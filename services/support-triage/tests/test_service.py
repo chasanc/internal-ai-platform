@@ -113,6 +113,35 @@ def test_http_routes_and_env_kill_switch(monkeypatch):
     assert c.post("/agent-action", json={"ticket_id": "t1", "action": "lol"}).status_code == 422
 
 
+def _logged_actions(capsys) -> list[dict]:
+    lines = (json.loads(x) for x in capsys.readouterr().out.splitlines() if x.startswith("{"))
+    return [e for e in lines if e["event"] == "agent_action"]
+
+
+def test_agent_action_without_corrections_logs_exactly_what_it_did_before(capsys):
+    c = TestClient(create_app())
+    assert c.post("/agent-action", json={"ticket_id": "t1", "action": "sent"}).status_code == 200
+    (e,) = _logged_actions(capsys)
+    assert set(e) == {"ts", "event", "ticket_id", "prompt_version", "action"}
+
+
+def test_agent_action_logs_corrected_labels_and_never_text(capsys):
+    c = TestClient(create_app())
+    body = {"ticket_id": "t1", "action": "edited", "category": "billing", "needs_human": False, "text": "secret"}
+    assert c.post("/agent-action", json=body).status_code == 200
+    (e,) = _logged_actions(capsys)
+    assert (e["corrected_category"], e["corrected_needs_human"]) == ("billing", False)
+    assert "corrected_priority" not in e  # unset stays unset; False is kept, None is dropped
+    assert "secret" not in json.dumps(e)  # unknown fields are ignored, not logged
+
+
+@pytest.mark.parametrize("bad", [{"category": "refunds"}, {"priority": "asap"}, {"needs_human": "maybe"}])
+def test_agent_action_rejects_labels_outside_the_contract(bad, capsys):
+    c = TestClient(create_app())
+    assert c.post("/agent-action", json={"ticket_id": "t1", "action": "edited", **bad}).status_code == 422
+    assert _logged_actions(capsys) == []
+
+
 def test_golden_set_end_to_end_with_perfect_fake_model():
     """Same 50 tickets the evals use, through the whole service path."""
     tickets = load_tickets()

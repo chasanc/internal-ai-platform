@@ -1,4 +1,7 @@
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,6 +13,7 @@ from evals.score import account_leaks
 from evals.stats import mcnemar_exact, wilson
 
 ACCOUNT_SET = DATASET.parent / "support-triage.account.jsonl"
+REGRESSION = DATASET.parent / "support-triage.regression.jsonl"
 PROMPTS = Path(__file__).parent.parent.parent / "services/support-triage/prompts"
 ACCOUNT_LINE = re.compile(r"plan=[^;]+; order_status=[^;]+; last_invoice=\S+( \S+ \S+ \S+ \S+)?")
 
@@ -90,3 +94,47 @@ def test_gate_tolerates_noise():
     _, _, p = paired(base, cand)
     assert p >= 0.05  # a few-ticket swing at n=50 is not significant
     assert check(cand, base) == []
+
+
+def _reg(*rows: tuple[str, bool, bool, bool]) -> dict:
+    per_ticket = [
+        {"id": i, "valid": v, "category_ok": c, "needs_human_ok": h, "priority_ok": False} for i, v, c, h in rows
+    ]
+    return {"metrics": {"n": len(rows), "per_ticket": per_ticket}}
+
+
+def test_flipped_regression_ticket_fails_a_gate_that_golden_passes():
+    base = cand = run("fake:0.92:0:s")
+    assert check(cand, base) == []  # golden alone is fine
+    fails = check(cand, base, _reg(("r1", True, True, True), ("r2", True, False, True), ("r3", False, False, False)))
+    assert fails == ["regression r2: category_ok", "regression r3: valid, category_ok, needs_human_ok"]
+
+
+def test_regression_gate_ignores_priority_and_is_a_no_op_when_empty():
+    base = run("fake:0.92:0:s")
+    assert check(base, base, _reg(("r1", True, True, True))) == []  # priority_ok is False in the helper, not gated
+    assert check(base, base, _reg()) == []
+    assert check(base, base, run("fake:1.0", dataset=REGRESSION)) == []  # what evals.run writes for an empty slice
+    assert check(base, base, None) == []
+
+
+def test_gate_cli_exit_codes(tmp_path):
+    base = tmp_path / "base.json"
+    base.write_text(json.dumps(run("fake:0.92:0:s")))
+    flipped = tmp_path / "flipped.json"
+    flipped.write_text(json.dumps(_reg(("r1", True, False, True))))
+
+    def gate(*extra: str) -> subprocess.CompletedProcess:
+        cmd = [sys.executable, "-m", "evals.gate", str(base), str(base), *extra]
+        return subprocess.run(cmd, capture_output=True, text=True)
+
+    assert gate().returncode == 0  # the old two-argument contract
+    assert gate("--regression", str(flipped)).returncode == 1
+    assert "regression r1: category_ok" in gate("--regression", str(flipped)).stdout
+
+
+def test_regression_dataset_is_well_formed_and_kept_out_of_golden():
+    golden = {t["id"] for t in load_tickets()}
+    for t in load_tickets(REGRESSION):  # may be empty; every row it has must be scoreable
+        assert {"id", "text", "category", "priority", "needs_human"} <= t.keys()
+        assert t["id"] not in golden

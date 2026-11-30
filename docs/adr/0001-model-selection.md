@@ -77,10 +77,29 @@ With n = 50 a measured accuracy near 0.95 has a 95% interval of roughly ±8 poin
 
 That is why the gate uses a paired test plus absolute floors rather than "accuracy must not drop": at n = 50, one ticket is 2 points of pure noise. If decisions need to resolve 2-point differences, grow the set (about 1,000 tickets for ±3 points) before trusting the gate for that.
 
+## Learning from production misses: two datasets, never one
+
+Misclassified production tickets are **not** appended to `support-triage.golden.jsonl`. Two reasons:
+- **It skews the set.** A golden set made of failures over-represents hard tickets, so accuracy, the floors and the McNemar baseline stop describing the tickets we actually get.
+- **The PII boundary.** Ticket text stays out of logs and storage (ADR 0002, ADR 0005). The service only ever logs labels, so there is no pipeline from a production miss to a dataset row, and none is built here.
+
+Instead:
+
+| dataset | contents | used for |
+|---|---|---|
+| `support-triage.golden.jsonl` | a periodic **random** sample of masked real tickets, labelled by agents, with a second labeller on a subset | `FLOORS` and the paired McNemar test; the only headline numbers |
+| `support-triage.regression.jsonl` | masked tickets a human **corrected** after a production miss, added by hand after review | "must not flip back"; never in headline accuracy or McNemar |
+
+The regression check is `python -m evals.gate cand.json base.json --regression <result>`, where the result is `evals.run` on the regression dataset. Any ticket that fails `valid`, `category_ok` or `needs_human_ok` fails the gate. There is no floor and no significance test: each row is a known miss, so one flip is the signal. Priority is not checked, matching the rule above. An empty or missing slice is a no-op. The file starts empty on purpose; rows come from real corrections, not invented ones.
+
+How corrections are captured: `POST /agent-action` accepts the labels the agent changed (`category`, `priority`, `needs_human`) and logs them as `corrected_*` on the `agent_action` event. That tells us which tickets were corrected and to what, without ticket text; a person then finds and masks the ticket by hand before it goes in the slice.
+
+Limits: the check inherits the single-run problem below (a model run at its default temperature can flip a case by chance, so re-run before blaming a change), and a slice that only grows will eventually need pruning.
+
 ## Known limits
 
 - **Single run.** Some models reject `temperature=0`, so those run at their default and results vary run to run. Repeat runs and report the spread before trusting a close call.
-- **Synthetic, hand-labelled data.** Labels reflect one author's judgement. A production set should come from real tickets labelled by agents, with a second labeller on a sample.
+- **Synthetic, hand-labelled data.** Labels reflect one author's judgement. A production set should come from real tickets labelled by agents, with a second labeller on a sample (see the two-dataset policy above).
 - **Reply quality is unscored.** Draft quality needs a rubric reviewed by a human sample; an LLM judge is a later option and must first be checked against human labels (see ADR 0004).
 - **Prices and model IDs change.** Costs come from LiteLLM's price table at run time.
 

@@ -100,9 +100,11 @@ async def handle(ticket_id: str, text: str, d: Deps, requester_email: str | None
             await asyncio.shield(asyncio.to_thread(d.idempotency.release, key))  # even if the request was cancelled
 
 
-def record_action(ticket_id: str, action: str) -> bool:
-    """What the agent did with the draft; logged so edit and discard rates can be measured."""
+def record_action(ticket_id: str, action: str, corrected: dict | None = None) -> bool:
+    """What the agent did with the draft; logged so edit and discard rates can be measured.
+    `corrected` holds the labels the agent changed (category, priority, needs_human), logged as corrected_*."""
     if action not in AGENT_ACTIONS:
         return False
-    log("agent_action", ticket_id=ticket_id, prompt_version=PROMPT_VERSION, action=action)
+    fields = {f"corrected_{k}": v for k, v in (corrected or {}).items()}
+    log("agent_action", ticket_id=ticket_id, prompt_version=PROMPT_VERSION, action=action, **fields)
     return True

@@ -20,6 +20,9 @@ def load_tickets(path: Path = DATASET) -> list[dict]:
 
 def run(spec: str, max_spend: float = 1.0, dataset: Path = DATASET) -> dict:
     tickets = load_tickets(dataset)
+    if not tickets:  # an empty regression slice is valid; nothing to score, nothing to spend
+        empty = {"n": 0, "per_ticket": []}
+        return {"model": spec, "dataset": dataset.name, "prompt": PROMPT_PATH.name, "metrics": empty}
     model = make_model(spec, max_spend)
     results = [model.predict(t) for t in tickets]
     errors = [r.error for r in results if r.error]
@@ -44,6 +47,8 @@ def main() -> None:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1))
     m = res["metrics"]
+    if not m["n"]:
+        return print(f"{a.dataset.name} has no tickets; wrote an empty result")
     print(
         f"{a.model}: category {m['category_accuracy']['value']:.2f} "
         f"schema {m['schema_compliance']['value']:.2f} p95 {m['latency_p95_s']}s "
