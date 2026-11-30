@@ -24,6 +24,13 @@ ROOT = Path(__file__).parent.parent.parent.parent
 TAGS = re.compile(r"</?\s*input\b[^>]*>", re.IGNORECASE)  # the page text must not be able to close the data wrapper
 
 
+def strip_tags(text: str) -> str:
+    """Loops: removing one tag can join its neighbours into a new one ("</in</input>put>" -> "</input>")."""
+    while (stripped := TAGS.sub("", text)) != text:
+        text = stripped
+    return text
+
+
 class Run(BaseModel):
     text: str = Field(max_length=20_000)  # bounds regex work in the masker and the model bill
 
@@ -71,7 +78,7 @@ def create_app(client: httpx.AsyncClient | None = None) -> FastAPI:
         def done(outcome: str, **fields) -> None:
             log(tool=tool, outcome=outcome, duration_ms=round((time.perf_counter() - t0) * 1000), **fields)
 
-        masked, n = mask(TAGS.sub("", body.text))
+        masked, n = mask(strip_tags(body.text))
         try:
             r = await http.post(
                 f"{url}/v1/chat/completions",
