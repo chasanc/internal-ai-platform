@@ -11,11 +11,37 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
+
+// Same pattern as services/tool-runner/runner/main.py: text must not open or close the <input> wrapper.
+var wrapperTag = regexp.MustCompile(`(?i)</?\s*input\b[^>]*>`)
+
+// stripWrapperTags loops because removing one tag can join its neighbours into a new one ("</in</input>put>").
+func stripWrapperTags(text string) string {
+	for {
+		next := wrapperTag.ReplaceAllString(text, "")
+		if next == text {
+			return text
+		}
+		text = next
+	}
+}
+
+// isLocal compares the parsed host, so "http://localhost.evil.com" and "http://localhost@evil.com" do not count.
+func isLocal(gateway string) bool {
+	u, err := url.Parse(gateway)
+	if err != nil {
+		return false
+	}
+	h := u.Hostname()
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
 
 type contract struct {
 	Fields map[string]any `json:"fields"` // a list of allowed strings, or "bool"
@@ -83,10 +109,11 @@ func main() {
 	if err != nil {
 		fail(2, "cannot read contract for %q: %v", tool, err)
 	}
-	if json.Unmarshal(data, &c) != nil {
-		fail(2, "bad contract for %q", tool)
+	if err := json.Unmarshal(data, &c); err != nil {
+		fail(2, "bad contract for %q: %v", tool, err)
 	}
 
+	text = stripWrapperTags(text)
 	body, err := json.Marshal(map[string]any{
 		"model": alias, "temperature": 0, "max_tokens": 400,
 		"messages": []map[string]string{
@@ -97,12 +124,20 @@ func main() {
 	if err != nil {
 		fail(2, "cannot encode request: %v", err)
 	}
-	req, err := http.NewRequest("POST", strings.TrimRight(env("GATEWAY_URL", "http://localhost:4000"), "/")+"/v1/chat/completions", bytes.NewReader(body))
+	gateway := strings.TrimRight(env("GATEWAY_URL", "http://localhost:4000"), "/")
+	key := os.Getenv("GATEWAY_KEY") // in real use, the tool's own key
+	if key == "" {
+		if !isLocal(gateway) {
+			fail(2, "set GATEWAY_KEY: the dev default key is only used against localhost")
+		}
+		key = "sk-dev-only-master"
+	}
+	req, err := http.NewRequest("POST", gateway+"/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		fail(2, "bad GATEWAY_URL: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+env("GATEWAY_KEY", "sk-dev-only-master")) // in real use, the tool's own key
+	req.Header.Set("Authorization", "Bearer "+key)
 	res, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
 		fail(2, "gateway call failed: %v", err)
@@ -118,8 +153,11 @@ func main() {
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if json.NewDecoder(res.Body).Decode(&reply) != nil || len(reply.Choices) == 0 {
-		fail(2, "gateway call failed: unreadable reply")
+	if err := json.NewDecoder(res.Body).Decode(&reply); err != nil {
+		fail(2, "gateway call failed: unreadable reply: %v", err)
+	}
+	if len(reply.Choices) == 0 {
+		fail(2, "gateway call failed: reply has no choices")
 	}
 
 	raw := reply.Choices[0].Message.Content

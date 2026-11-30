@@ -1,0 +1,8 @@
+# One lint source for local commits and the PR checks. The rules live in ruff.toml.
+# No mypy hook on purpose: the repo has no type-check config yet, so it would only report noise.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+      - id: ruff-format

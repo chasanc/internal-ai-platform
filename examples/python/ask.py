@@ -11,8 +11,10 @@ tool's contract. Exit 0 = valid, 1 = invalid output (treat as the fallback path)
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 import yaml
@@ -43,10 +45,23 @@ def registry_alias(tool: str) -> str:
     raise SystemExit(f"{tool}: not in the registry")
 
 
+def strip_tag(text: str, tag: str) -> str:
+    """Remove every open/close `tag` from untrusted text. Loops: removing one can join neighbours into a new one."""
+    pattern = re.compile(rf"</?\s*{tag}\b[^>]*>", re.IGNORECASE)
+    while (stripped := pattern.sub("", text)) != text:
+        text = stripped
+    return text
+
+
+def is_local(url: str) -> bool:
+    """Parsed host, so http://localhost.evil.com and http://localhost@evil.com do not count."""
+    return urlparse(url).hostname in {"localhost", "127.0.0.1", "::1"}
+
+
 def build_request(tool: str, text: str, alias: str) -> tuple[dict, int]:
     """Returns (request body, number of PII replacements)."""
     system, tag, _ = tool_spec(tool)
-    masked, n = mask(text)
+    masked, n = mask(strip_tag(text, tag))
     body = {
         "model": alias,
         "temperature": 0,
@@ -84,9 +99,11 @@ def main() -> None:
         body["messages"][0]["content"] = body["messages"][0]["content"][:80] + "..."
         print(json.dumps(body, indent=1))
         return
-    key = os.environ.get(
-        "GATEWAY_KEY", "sk-dev-only-master"
-    )  # in real use, the tool's own key from registry.issue_keys
+    key = os.environ.get("GATEWAY_KEY")  # in real use, the tool's own key from registry.issue_keys
+    if not key:
+        if not is_local(a.url):
+            sys.exit("set GATEWAY_KEY: the dev default key is only used against localhost")
+        key = "sk-dev-only-master"
     try:
         raw, valid, n = ask(a.tool, a.text, a.url, alias, key)
     except httpx.HTTPError as e:

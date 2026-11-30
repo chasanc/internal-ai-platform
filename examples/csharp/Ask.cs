@@ -22,7 +22,16 @@ if (!Directory.Exists(dir))
 var prompt = File.ReadAllText(Path.Combine(dir, "prompt.md"));
 var contract = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "contract.json")))!;
 var url = (Environment.GetEnvironmentVariable("GATEWAY_URL") ?? "http://localhost:4000").TrimEnd('/');
-var key = Environment.GetEnvironmentVariable("GATEWAY_KEY") ?? "sk-dev-only-master"; // in real use, the tool's own key
+var key = Environment.GetEnvironmentVariable("GATEWAY_KEY"); // in real use, the tool's own key
+if (string.IsNullOrEmpty(key))
+{
+    if (!IsLocal(url))
+    {
+        Console.Error.WriteLine("set GATEWAY_KEY: the dev default key is only used against localhost");
+        return 2;
+    }
+    key = "sk-dev-only-master";
+}
 
 string raw;
 try
@@ -35,7 +44,7 @@ try
         ["max_tokens"] = 400,
         ["messages"] = new JsonArray(
             new JsonObject { ["role"] = "system", ["content"] = prompt },
-            new JsonObject { ["role"] = "user", ["content"] = $"<input>{text}</input>" }), // untrusted data, as the prompt says
+            new JsonObject { ["role"] = "user", ["content"] = $"<input>{StripWrapperTags(text)}</input>" }), // untrusted data, as the prompt says
     };
     using var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/v1/chat/completions")
     {
@@ -56,6 +65,23 @@ catch (Exception e)
 var ok = Valid(raw, contract);
 Console.WriteLine($"alias={alias} valid={ok}\n{raw}");
 return ok ? 0 : 1;
+
+// Same pattern as services/tool-runner/runner/main.py: text must not open or close the <input> wrapper.
+// Loops because removing one tag can join its neighbours into a new one ("</in</input>put>").
+static string StripWrapperTags(string t)
+{
+    var tag = new System.Text.RegularExpressions.Regex(@"</?\s*input\b[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    string prev;
+    do
+    {
+        prev = t;
+        t = tag.Replace(t, "");
+    } while (t != prev);
+    return t;
+}
+
+// Parsed host, so http://localhost.evil.com and http://localhost@evil.com do not count.
+static bool IsLocal(string u) => Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.IsLoopback;
 
 static bool Valid(string raw, JsonNode contract)
 {
