@@ -1,7 +1,7 @@
 # Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     H[Helpdesk] -->|webhook + secret| S[support-triage service]
     S -.->|poll, if no webhook| H
     S -->|mask PII| M[gateway/pii.py]
