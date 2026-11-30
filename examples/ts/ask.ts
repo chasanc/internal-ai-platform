@@ -20,7 +20,35 @@ if (!existsSync(dir)) {
 const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
 const contract: Contract = JSON.parse(readFileSync(join(dir, "contract.json"), "utf8"));
 const url = (process.env.GATEWAY_URL ?? "http://localhost:4000").replace(/\/$/, "");
-const key = process.env.GATEWAY_KEY ?? "sk-dev-only-master"; // in real use, the tool's own key
+
+// Same pattern as services/tool-runner/runner/main.py: text must not open or close the <input> wrapper.
+// Loops because removing one tag can join its neighbours into a new one ("</in</input>put>").
+function stripWrapperTags(t: string): string {
+  let prev: string;
+  do {
+    prev = t;
+    t = t.replace(/<\/?\s*input\b[^>]*>/gi, "");
+  } while (t !== prev);
+  return t;
+}
+
+// Parsed host, so http://localhost.evil.com and http://localhost@evil.com do not count.
+function isLocal(u: string): boolean {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(u).hostname);
+  } catch {
+    return false;
+  }
+}
+
+let key = process.env.GATEWAY_KEY; // in real use, the tool's own key
+if (!key) {
+  if (!isLocal(url)) {
+    console.error("set GATEWAY_KEY: the dev default key is only used against localhost");
+    process.exit(2);
+  }
+  key = "sk-dev-only-master";
+}
 
 function valid(raw: string, c: Contract): boolean {
   let out: unknown;
@@ -51,7 +79,7 @@ try {
       max_tokens: 400,
       messages: [
         { role: "system", content: prompt },
-        { role: "user", content: `<input>${text}</input>` }, // untrusted data, as the prompt says
+        { role: "user", content: `<input>${stripWrapperTags(text)}</input>` }, // untrusted data, as the prompt says
       ],
     }),
     signal: AbortSignal.timeout(60_000),
