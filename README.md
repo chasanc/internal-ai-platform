@@ -30,7 +30,7 @@ Everything here runs on synthetic data with a mock model unless you opt in to re
 - **`docs/`**: architecture and decision records, and [`docs/load-balancing.md`](docs/load-balancing.md) for running several instances (`make up-ha smoke-ha`), and [`docs/deploying.md`](docs/deploying.md) for what AWS or GCP would need (untested there).
 
 ```mermaid
-flowchart LR
+flowchart TD
     H[Helpdesk] -->|webhook + secret| S[support-triage service]
     S -.->|poll, if no webhook| H
     S -->|mask PII| M[gateway/pii.py]
