@@ -47,6 +47,7 @@ smoke-real:
 
 # Gate a candidate against the baseline. With no candidate, the baseline is checked against its own floors.
 # If evals/results/regression.json exists it is checked too: every ticket in the regression slice must still pass.
+# A file from another model, prompt or dataset than the candidate fails the gate: re-run the slice after any change.
 # Produce it with: uv run python -m evals.run MODEL --dataset evals/datasets/support-triage.regression.jsonl --out $(REGRESSION)
 gate:
 	uv run python -m evals.gate $(if $(wildcard $(CANDIDATE)),$(CANDIDATE),$(BASELINE)) $(BASELINE) $(if $(wildcard $(REGRESSION)),--regression $(REGRESSION))
