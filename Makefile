@@ -16,7 +16,7 @@ test:
 # Gateway dashboard (dashboard/, ADR 0006). Values come from dashboard/.env.local if it exists, else from the shell.
 # init needs DATABASE_URL (admin) and DASHBOARD_DB_PASSWORD; reset needs DASHBOARD_DATABASE_URL.
 dashboard-test:
-	cd dashboard && npm test
+	cd dashboard && pnpm test
 
 dashboard-init:
 	cd dashboard && node --env-file-if-exists=.env.local scripts/cli.ts init
