@@ -17,10 +17,11 @@ async function aliasStatus() {
   if (!k) throw new Error("GATEWAY_KEY is not set");
   const info = (await getJson(`${gateway()}/model/info`, k)) as { data?: { model_name?: string }[] };
   const models = (info.data ?? []).flatMap((m) => (m.model_name ? [m.model_name] : []));
-  const start = encodeURIComponent(sqlTime(Date.now() - WINDOW_MS));
+  // The route rejects a request without both dates (checked on the live gateway); UTC, end a minute ahead of now.
+  const range = `start_date=${encodeURIComponent(sqlTime(Date.now() - WINDOW_MS))}&end_date=${encodeURIComponent(sqlTime(Date.now() + 60_000))}`;
   const rows: Row[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const url = `${gateway()}/spend/logs/v2?start_date=${start}&page=${page}&page_size=${PAGE}`;
+    const url = `${gateway()}/spend/logs/v2?${range}&page=${page}&page_size=${PAGE}`;
     const body = (await getJson(url, k, 10_000)) as { data?: Row[]; total_pages?: number };
     rows.push(...(body.data ?? []));
     if (page >= (body.total_pages ?? 1)) break;

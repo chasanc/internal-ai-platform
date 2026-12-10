@@ -66,6 +66,28 @@ describe("buildStatus", () => {
   });
 });
 
+describe("gateway requests", () => {
+  it("asks /spend/logs/v2 for both dates (the live gateway answers 400 without them) and sends the key", async () => {
+    const seen: { url: string; auth: string | null }[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: { headers?: Record<string, string> }) => {
+      seen.push({ url: String(url), auth: init?.headers?.authorization ?? null });
+      const body = String(url).includes("/model/info") ? { data: [{ model_name: "mock" }] } : { data: [], total_pages: 1 };
+      return new Response(JSON.stringify(body));
+    }) as typeof fetch;
+    process.env.GATEWAY_KEY = "fake-limited-aaaa";
+    try {
+      const { sources } = await import("../lib/gateway.ts");
+      await sources().aliases();
+    } finally {
+      globalThis.fetch = real;
+    }
+    const logs = seen.find((s) => s.url.includes("/spend/logs/v2"));
+    assert.ok(logs?.url.includes("start_date=") && logs.url.includes("end_date="), logs?.url);
+    assert.ok(seen.every((s) => s.auth === "Bearer fake-limited-aaaa"));
+  });
+});
+
 describe("shared", () => {
   it("makes one upstream call for many callers and caches it for the ttl", async () => {
     let calls = 0, t = 0;
