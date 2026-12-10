@@ -1,5 +1,6 @@
 import { buildStatus, summarise, type Row, type Sources } from "./status.ts";
-import { getJson, shared } from "./upstream.ts";
+import { buildConfig, type ConfigBody } from "./config.ts";
+import { getJson, shared, type Shared } from "./upstream.ts";
 
 const gateway = () => process.env.GATEWAY_URL ?? "http://127.0.0.1:4000";
 const triage = () => process.env.TRIAGE_URL ?? "http://127.0.0.1:8000";
@@ -48,3 +49,17 @@ export function sources(): Sources {
 }
 
 export const status = () => buildStatus(sources());
+
+async function configBody() {
+  const k = key();
+  if (!k) throw new Error("GATEWAY_KEY is not set");
+  const [info, callbacks] = await Promise.all([
+    getJson(`${gateway()}/model/info`, k),
+    getJson(`${gateway()}/get/config/callbacks`, k),
+  ]);
+  return buildConfig(info, callbacks);
+}
+
+const gc = globalThis as { __dashboardConfig?: () => Promise<Shared<ConfigBody>> };
+/** The config changes only on a deploy, so 30s is plenty. Throws if it has never been read. */
+export const config = () => (gc.__dashboardConfig ??= shared(30_000, configBody))();
