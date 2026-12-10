@@ -125,7 +125,7 @@ Ticket text is limited to 20,000 characters and model output must match a strict
 
 ### Operations
 
-Telemetry consists of logs and `scripts/telemetry_report.py`, which reports action rates, fallback rate, latency, and cost per tool. There are no alerts. `dashboard/` (ADR 0006) is a read-only gateway dashboard that is still being built: only its login, password handling, status view and config view exist so far, and it is not in the Compose stack yet. The expected cost input format has not been checked against a live gateway.
+Telemetry consists of logs and `scripts/telemetry_report.py`, which reports action rates, fallback rate, latency, and cost per tool. There are no alerts. `dashboard/` (ADR 0006) is a read-only gateway dashboard that is still being built: its login, password handling, status view and config view exist, statistics do not yet. It runs in the Compose stack on `127.0.0.1:3000`. First run, after `make up`: `make dashboard-compose-init` (login `admin` / `admin`, changed at first sign-in), then `make dashboard-compose-key`, put the printed key in `.env` as `DASHBOARD_GATEWAY_KEY` and run `make up` again. Forgot the password: `make dashboard-compose-reset-password` (prints a new random one; `make dashboard-reset-password` does the same for a host `pnpm dev` using `dashboard/.env.local`). The expected cost input format has not been checked against a live gateway.
 
 GitHub Actions runs the tests and evaluation gate with mock models. No provider keys are stored in GitHub.
 

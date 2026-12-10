@@ -76,6 +76,16 @@ services:
     depends_on:
       db: {condition: service_healthy}
 
+  # One-off: prints a new random dashboard password and signs every session out. Uses the dashboard role, not the admin.
+  dashboard-reset-password:
+    build: dashboard
+    profiles: ["tools"]
+    command: ["node", "scripts/cli.ts", "reset-password"]
+    environment:
+      DASHBOARD_DATABASE_URL: postgresql://dashboard:${DASHBOARD_DB_PASSWORD:-dev-only-dashboard}@db:5432/litellm
+    depends_on:
+      db: {condition: service_healthy}
+
   # One-off: issues the dashboard's route-limited gateway key. The master key is used here only, never by the dashboard.
   dashboard-key:
     build: dashboard
