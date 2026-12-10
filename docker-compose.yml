@@ -8,6 +8,7 @@ services:
       POSTGRES_USER: litellm
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only-password}
       POSTGRES_DB: litellm
+    ports: ["127.0.0.1:55432:5432"]  # loopback only, so `pnpm dev` on the host can reach the dashboard schema; 5432 is often taken
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U litellm"]
       interval: 5s
@@ -47,6 +48,52 @@ services:
       POLL_CURSOR_FILE: ${POLL_CURSOR_FILE:-}  # a path on a mounted volume, or a restart skips tickets that arrived meanwhile
     volumes: ["triage-state:/data"]  # set POLL_CURSOR_FILE=/data/poll.cursor to keep the poll position across restarts
     ports: ["8000:8000"]
+    depends_on:
+      gateway: {condition: service_healthy}
+
+  # Read-only gateway dashboard (docs/adr/0006). First run: make up, make dashboard-compose-init (admin/admin, forced change),
+  # make dashboard-compose-key (put the printed key in .env as DASHBOARD_GATEWAY_KEY), then make up again. Published on loopback only.
+  dashboard:
+    build: dashboard
+    environment:
+      GATEWAY_URL: http://gateway:4000
+      TRIAGE_URL: http://support-triage:8000
+      GATEWAY_KEY: ${DASHBOARD_GATEWAY_KEY:-}  # the route-limited key from make dashboard-key, never the master key
+      DASHBOARD_DATABASE_URL: postgresql://dashboard:${DASHBOARD_DB_PASSWORD:-dev-only-dashboard}@db:5432/litellm
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      gateway: {condition: service_healthy}
+
+  # One-off: creates the dashboard's database role, schema and admin/admin login. Not started by `up` (profile).
+  # The admin connection lives here only, never in the running dashboard.
+  dashboard-init:
+    build: dashboard
+    profiles: ["tools"]
+    command: ["node", "scripts/cli.ts", "init"]
+    environment:
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:-dev-only-password}@db:5432/litellm
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:-dev-only-dashboard}
+    depends_on:
+      db: {condition: service_healthy}
+
+  # One-off: prints a new random dashboard password and signs every session out. Uses the dashboard role, not the admin.
+  dashboard-reset-password:
+    build: dashboard
+    profiles: ["tools"]
+    command: ["node", "scripts/cli.ts", "reset-password"]
+    environment:
+      DASHBOARD_DATABASE_URL: postgresql://dashboard:${DASHBOARD_DB_PASSWORD:-dev-only-dashboard}@db:5432/litellm
+    depends_on:
+      db: {condition: service_healthy}
+
+  # One-off: issues the dashboard's route-limited gateway key. The master key is used here only, never by the dashboard.
+  dashboard-key:
+    build: dashboard
+    profiles: ["tools"]
+    command: ["node", "scripts/cli.ts", "gateway-key"]
+    environment:
+      GATEWAY_URL: http://gateway:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-dev-only-master}
     depends_on:
       gateway: {condition: service_healthy}
 

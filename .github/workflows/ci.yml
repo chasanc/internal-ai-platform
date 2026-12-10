@@ -28,3 +28,12 @@ jobs:
               || { echo "prompt/model/dataset changed: run 'make eval MODEL=...' and commit evals/results/candidate.json"; exit 1; }
           fi
       - run: make gate
+
+  # The image pins Node 22 and pnpm, so the checks run inside it and the runner's own Node does not matter.
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t dashboard dashboard
+      - run: docker run --rm dashboard pnpm typecheck
+      - run: docker run --rm dashboard pnpm test

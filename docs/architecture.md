@@ -24,6 +24,7 @@ flowchart TD
 | `evals/` | Field-level scoring with Wilson intervals and a paired test; the gate blocks regressions (ADR 0004). `evals/tools.py` scores the department tools. |
 | `tools/` | Small department tools (engineering, marketing, finance, people, supply): prompt, contract, golden set. |
 | `templates/python-service/` | Starting point for a new service. |
+| `dashboard/` | Read-only Next.js dashboard for gateway status, config and statistics (ADR 0006). A Compose service on `127.0.0.1:3000`. Login, status, config and statistics views exist; PII mask hits are still to come. It reads the gateway with a route-limited key, never the master key, and keeps its login in its own Postgres schema. |
 
 ## Request flow
 
