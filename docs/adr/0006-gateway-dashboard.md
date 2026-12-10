@@ -1,6 +1,6 @@
 # ADR 0006: A read-only dashboard for gateway status, config and usage
 
-Status: proposed (2026-12-10). Becomes accepted when the dashboard's first version merges.
+Status: accepted (2026-12-10). The dashboard's first version merged in #11.
 
 ## Context
 
