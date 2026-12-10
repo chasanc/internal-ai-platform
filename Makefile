@@ -8,7 +8,7 @@ COMPOSE      = docker compose
 REAL_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.real.yml
 REAL_GUARD   = @test "$(CONFIRM_REAL_AI)" = yes || (echo "refusing: this makes real, paid model calls. Add CONFIRM_REAL_AI=yes"; exit 2)
 
-.PHONY: test eval gate up smoke down up-real smoke-real up-ha smoke-ha dashboard-test dashboard-init dashboard-reset-password
+.PHONY: test eval gate up smoke down up-real smoke-real up-ha smoke-ha dashboard-test dashboard-init dashboard-reset-password dashboard-compose-init dashboard-compose-key
 
 test:
 	uv run pytest -q
@@ -20,6 +20,13 @@ dashboard-test:
 
 dashboard-init:
 	cd dashboard && node --env-file-if-exists=.env.local scripts/cli.ts init
+
+# The same two steps for the compose stack (docker-compose.yml, dashboard service); run after `make up`.
+dashboard-compose-init:
+	docker compose run --rm dashboard-init
+
+dashboard-compose-key:
+	docker compose run --rm dashboard-key
 
 dashboard-reset-password:
 	cd dashboard && node --env-file-if-exists=.env.local scripts/cli.ts reset-password

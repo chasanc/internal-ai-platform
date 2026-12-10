@@ -1,0 +1,6 @@
+# Keep real values (.env.local) and host build output out of the image. Config comes from compose at run time.
+.env*
+node_modules
+.next
+tsconfig.tsbuildinfo
+AGENTS.md
