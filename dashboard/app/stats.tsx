@@ -54,6 +54,7 @@ function Chart({ hourly }: { hourly: StatsBody["hourly"] }) {
   const H = 60;
   const total = hourly.reduce((n, h) => n + h.requests, 0);
   return (
+    <>
     <svg viewBox={`0 0 ${hourly.length * 10} ${H}`} width="100%" style={{ maxWidth: 480 }} role="img" aria-label={`Calls per hour, last ${hourly.length} hours, ${total} in total`}>
       {hourly.map((h, i) => {
         const hh = (h.requests / max) * (H - 2);
@@ -67,6 +68,8 @@ function Chart({ hourly }: { hourly: StatsBody["hourly"] }) {
         );
       })}
     </svg>
+    <small>Calls per hour, oldest to newest, last bar is the current hour. Tallest bar: {max} calls. Red = errors.</small>
+    </>
   );
 }
 
