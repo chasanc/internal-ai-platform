@@ -8,10 +8,21 @@ COMPOSE      = docker compose
 REAL_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.real.yml
 REAL_GUARD   = @test "$(CONFIRM_REAL_AI)" = yes || (echo "refusing: this makes real, paid model calls. Add CONFIRM_REAL_AI=yes"; exit 2)
 
-.PHONY: test eval gate up smoke down up-real smoke-real up-ha smoke-ha
+.PHONY: test eval gate up smoke down up-real smoke-real up-ha smoke-ha dashboard-test dashboard-init dashboard-reset-password
 
 test:
 	uv run pytest -q
+
+# Gateway dashboard (dashboard/, ADR 0006). Values come from dashboard/.env.local if it exists, else from the shell.
+# init needs DATABASE_URL (admin) and DASHBOARD_DB_PASSWORD; reset needs DASHBOARD_DATABASE_URL.
+dashboard-test:
+	cd dashboard && npm test
+
+dashboard-init:
+	cd dashboard && node --env-file-if-exists=.env.local scripts/cli.ts init
+
+dashboard-reset-password:
+	cd dashboard && node --env-file-if-exists=.env.local scripts/cli.ts reset-password
 
 # Real-model run (needs keys in .env): make eval MODEL=anthropic/<dated-model>
 eval:
