@@ -18,7 +18,10 @@ export type AliasStatus = {
 
 const INTERNAL_KEY = "litellm-internal-health-check";
 
-const later = (a: string | null, b: string | null | undefined) => (b && (!a || Date.parse(b) > Date.parse(a)) ? b : a);
+/** A row that is a real model call: it has a model group and is not the gateway's own health check. */
+export const llmRow = (r: Row) => !!r.model_group && r.metadata?.user_api_key_alias !== INTERNAL_KEY;
+
+const later =(a: string | null, b: string | null | undefined) => (b && (!a || Date.parse(b) > Date.parse(a)) ? b : a);
 
 /**
  * Per alias: calls, failures, last success and last failure, from spend-log rows. An alias in `models` with no rows
@@ -28,8 +31,8 @@ const later = (a: string | null, b: string | null | undefined) => (b && (!a || D
 export function summarise(models: string[], rows: Row[]): AliasStatus[] {
   const by = new Map<string, AliasStatus>(models.map((alias) => [alias, blank(alias)]));
   for (const r of rows) {
-    const alias = r.model_group;
-    if (!alias || r.metadata?.user_api_key_alias === INTERNAL_KEY) continue;
+    if (!llmRow(r)) continue;
+    const alias = r.model_group!;
     const s = by.get(alias) ?? blank(alias);
     by.set(alias, s);
     s.requests++;

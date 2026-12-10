@@ -1,44 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { StatusBody } from "../lib/status.ts";
-
-const EVERY_MS = 5000;
-const MAX_BACKOFF_MS = 60_000;
+import { usePolled } from "./use-polled.ts";
 
 const dot = (up: boolean) => (up ? "🟢 up" : "🔴 down");
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString() : "never");
 
 export default function Status() {
-  const [body, setBody] = useState<StatusBody | null>(null);
-  const [failedSince, setFailedSince] = useState<Date | null>(null);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    let delay = EVERY_MS;
-    let stopped = false;
-    // The next poll starts after this one ends (no overlap), backs off on failure, and waits while the tab is hidden.
-    const poll = async () => {
-      if (document.hidden) return void (timer = setTimeout(poll, EVERY_MS));
-      try {
-        const res = await fetch("/api/status", { cache: "no-store" });
-        if (res.status === 401) return void (location.href = "/login");
-        if (!res.ok) throw new Error(String(res.status));
-        setBody(await res.json());
-        setFailedSince(null);
-        delay = EVERY_MS;
-      } catch {
-        setFailedSince((s) => s ?? new Date());
-        delay = Math.min(delay * 2, MAX_BACKOFF_MS);
-      }
-      if (!stopped) timer = setTimeout(poll, delay);
-    };
-    poll();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, []);
+  const { body, failedSince } = usePolled<StatusBody>("/api/status", 5000);
 
   if (!body) return <p>{failedSince ? "Cannot reach the dashboard server." : "Loading…"}</p>;
   return (

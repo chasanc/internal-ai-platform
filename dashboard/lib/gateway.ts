@@ -1,5 +1,6 @@
 import { buildStatus, summarise, type Row, type Sources } from "./status.ts";
 import { buildConfig, type ConfigBody } from "./config.ts";
+import { summariseStats, WINDOW_HOURS, type StatsBody, type StatsRow } from "./stats.ts";
 import { getJson, shared, type Shared } from "./upstream.ts";
 
 const gateway = () => process.env.GATEWAY_URL ?? "http://127.0.0.1:4000";
@@ -13,21 +14,38 @@ const MAX_PAGES = 5; // shortcut: 5000 rows an hour, past that a busy alias look
 
 const sqlTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 
+/** Spend-log rows of the last `windowMs`, newest pages first, at most `maxPages` of 1000. `capped`: there was more. */
+async function fetchRows<T>(k: string, windowMs: number, maxPages: number): Promise<{ rows: T[]; capped: boolean }> {
+  // The route rejects a request without both dates (checked on the live gateway); UTC, end a minute ahead of now.
+  const range = `start_date=${encodeURIComponent(sqlTime(Date.now() - windowMs))}&end_date=${encodeURIComponent(sqlTime(Date.now() + 60_000))}`;
+  const rows: T[] = [];
+  let capped = false;
+  for (let page = 1; page <= maxPages; page++) {
+    const url = `${gateway()}/spend/logs/v2?${range}&page=${page}&page_size=${PAGE}`;
+    const body = (await getJson(url, k, 10_000)) as { data?: T[]; total_pages?: number; total_is_capped?: boolean };
+    rows.push(...(body.data ?? []));
+    capped ||= body.total_is_capped === true;
+    if (page >= (body.total_pages ?? 1)) return { rows, capped };
+  }
+  return { rows, capped: true };
+}
+
 async function aliasStatus() {
   const k = key();
   if (!k) throw new Error("GATEWAY_KEY is not set");
   const info = (await getJson(`${gateway()}/model/info`, k)) as { data?: { model_name?: string }[] };
   const models = (info.data ?? []).flatMap((m) => (m.model_name ? [m.model_name] : []));
-  // The route rejects a request without both dates (checked on the live gateway); UTC, end a minute ahead of now.
-  const range = `start_date=${encodeURIComponent(sqlTime(Date.now() - WINDOW_MS))}&end_date=${encodeURIComponent(sqlTime(Date.now() + 60_000))}`;
-  const rows: Row[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const url = `${gateway()}/spend/logs/v2?${range}&page=${page}&page_size=${PAGE}`;
-    const body = (await getJson(url, k, 10_000)) as { data?: Row[]; total_pages?: number };
-    rows.push(...(body.data ?? []));
-    if (page >= (body.total_pages ?? 1)) break;
-  }
-  return summarise(models, rows);
+  return summarise(models, (await fetchRows<Row>(k, WINDOW_MS, MAX_PAGES)).rows);
+}
+
+const STATS_WINDOW_MS = WINDOW_HOURS * 3_600_000;
+const STATS_MAX_PAGES = 10; // shortcut: 10,000 rows a day, past that the numbers are a lower bound and say so; upgrade to a SQL aggregate
+
+async function statsBody() {
+  const k = key();
+  if (!k) throw new Error("GATEWAY_KEY is not set");
+  const { rows, capped } = await fetchRows<StatsRow>(k, STATS_WINDOW_MS, STATS_MAX_PAGES);
+  return summariseStats(rows, Date.now(), capped);
 }
 
 const g = globalThis as { __dashboardSources?: Sources };
@@ -59,6 +77,10 @@ async function configBody() {
   ]);
   return buildConfig(info, callbacks);
 }
+
+const gs = globalThis as { __dashboardStats?: () => Promise<Shared<StatsBody>> };
+/** A day of rows is up to ten calls, so it is read at most every 30s however many tabs are open. Throws if never read. */
+export const stats = () => (gs.__dashboardStats ??= shared(30_000, statsBody))();
 
 const gc = globalThis as { __dashboardConfig?: () => Promise<Shared<ConfigBody>> };
 /** The config changes only on a deploy, so 30s is plenty. Throws if it has never been read. */

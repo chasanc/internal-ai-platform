@@ -10,7 +10,7 @@ export default async function Home() {
       <h1>Gateway dashboard</h1>
       <Status />
       <p>
-        <a href="/config">Config</a> · <a href="/password">Change password</a>
+        <a href="/stats">Statistics</a> · <a href="/config">Config</a> ·<a href="/password">Change password</a>
       </p>
       <form method="post" action="/api/logout">
         <button type="submit">Sign out</button>
