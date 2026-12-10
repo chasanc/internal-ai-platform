@@ -125,7 +125,7 @@ Ticket text is limited to 20,000 characters and model output must match a strict
 
 ### Operations
 
-Telemetry consists of logs and `scripts/telemetry_report.py`, which reports action rates, fallback rate, latency, and cost per tool. There are no alerts. `dashboard/` (ADR 0006) is a read-only gateway dashboard that is still being built: only its login and password handling exist so far, and it is not in the Compose stack yet. The expected cost input format has not been checked against a live gateway.
+Telemetry consists of logs and `scripts/telemetry_report.py`, which reports action rates, fallback rate, latency, and cost per tool. There are no alerts. `dashboard/` (ADR 0006) is a read-only gateway dashboard that is still being built: only its login, password handling and status view exist so far, and it is not in the Compose stack yet. The expected cost input format has not been checked against a live gateway.
 
 GitHub Actions runs the tests and evaluation gate with mock models. No provider keys are stored in GitHub.
 

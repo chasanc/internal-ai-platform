@@ -1,0 +1,49 @@
+import { buildStatus, summarise, type Row, type Sources } from "./status.ts";
+import { getJson, shared } from "./upstream.ts";
+
+const gateway = () => process.env.GATEWAY_URL ?? "http://127.0.0.1:4000";
+const triage = () => process.env.TRIAGE_URL ?? "http://127.0.0.1:8000";
+// The route-limited key (ADR 0006 decision 3), never the master key. Without it only the alias table is unavailable.
+const key = () => process.env.GATEWAY_KEY;
+
+const WINDOW_MS = 60 * 60 * 1000;
+const PAGE = 1000;
+const MAX_PAGES = 5; // shortcut: 5000 rows an hour, past that a busy alias looks quieter; upgrade with the stats view
+
+const sqlTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
+
+async function aliasStatus() {
+  const k = key();
+  if (!k) throw new Error("GATEWAY_KEY is not set");
+  const info = (await getJson(`${gateway()}/model/info`, k)) as { data?: { model_name?: string }[] };
+  const models = (info.data ?? []).flatMap((m) => (m.model_name ? [m.model_name] : []));
+  const start = encodeURIComponent(sqlTime(Date.now() - WINDOW_MS));
+  const rows: Row[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const url = `${gateway()}/spend/logs/v2?start_date=${start}&page=${page}&page_size=${PAGE}`;
+    const body = (await getJson(url, k, 10_000)) as { data?: Row[]; total_pages?: number };
+    rows.push(...(body.data ?? []));
+    if (page >= (body.total_pages ?? 1)) break;
+  }
+  return summarise(models, rows);
+}
+
+const g = globalThis as { __dashboardSources?: Sources };
+
+// A failed probe is the answer "down", so it is cached as false rather than kept as a stale "up".
+const up = (url: () => string, k?: () => string | undefined) => {
+  const read = shared(5000, () => getJson(url(), k?.()).then(() => true, () => false));
+  return async () => (await read()).value;
+};
+
+/** One set of cached sources per server process (survives dev hot reloads like the login limiter). */
+export function sources(): Sources {
+  const read = shared(5000, aliasStatus);
+  return (g.__dashboardSources ??= {
+    gatewayUp: up(() => `${gateway()}/health/readiness`, key),
+    triageUp: up(() => `${triage()}/healthz`),
+    aliases: read,
+  });
+}
+
+export const status = () => buildStatus(sources());

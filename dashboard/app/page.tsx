@@ -1,4 +1,5 @@
 import { requirePage } from "../lib/guard.ts";
+import Status from "./status.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,7 @@ export default async function Home() {
   return (
     <main>
       <h1>Gateway dashboard</h1>
-      <p>Status, config and statistics views come next.</p>
+      <Status />
       <p>
         <a href="/password">Change password</a>
       </p>
